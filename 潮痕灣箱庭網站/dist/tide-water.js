@@ -274,7 +274,8 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
   const ocean=new T.Mesh(seaGrid(),new T.ShaderMaterial({uniforms,vertexShader:waterVertex,fragmentShader:waterFragment,depthTest:false,depthWrite:false}));
   ocean.frustumCulled=false;waterScene.add(ocean);
   const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{source:{value:colorTarget.texture},sceneDepth:uniforms.depthScene,captureScale:uniforms.captureScale,
+    uniforms:{cloudPainting:{value:new T.TextureLoader().load(new URL('./light-assets/海島手繪積雲.webp',import.meta.url).href)},
+      source:{value:colorTarget.texture},sceneDepth:uniforms.depthScene,captureScale:uniforms.captureScale,
       viewport:uniforms.viewport,cameraProjection:uniforms.cameraProjection,boxed:uniforms.boxed,
       screenToView:{value:new T.Matrix4()},cameraWorld:{value:new T.Matrix4()},...light.skyUniforms},
     depthTest:false,depthWrite:false,

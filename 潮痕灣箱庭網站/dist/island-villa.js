@@ -1,13 +1,13 @@
-import {limestoneSurfaces} from './seabed.js';
+import {paintedSurface} from './painted-surface.js';
 
 // All dimensions are metres. The open south doorway frames the writing desk.
 export function buildIslandVilla(THREE, scene, groundHeight) {
   const villa = new THREE.Group();
-  villa.name = '別墅、棧橋與上岸石徑';
+  villa.name = '龜仙屋、棧橋與上岸石徑';
   scene.add(villa);
   const v = (x, y, z) => new THREE.Vector3(x, y, z);
-  const solid = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const timber = new THREE.MeshStandardMaterial({ roughness: 0.79 });
+  const solid = paintedSurface(THREE, 'wall', {color:0xffffff});
+  const timber = paintedSurface(THREE, 'wood', {color:0xffffff});
   const glass = new THREE.MeshStandardMaterial({
     color: 0xf7d5ad, transparent: true, opacity: 0.13,
     roughness: 0.3, depthWrite: false, side: THREE.DoubleSide
@@ -18,7 +18,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   const white = 0xffffff;
   const post = 0x785b43;
   const frame = 0x8a674b;
-  const floorWood = [0xa97850, 0xb38457, 0xaa7950, 0xb88861, 0xb17d54];
+  const floorWood = [0xd29462, 0xd99b64, 0xc88a5b, 0xda9f70, 0xd29760];
   const shapes = {
     box: new THREE.BoxGeometry(1, 1, 1),
     round: new THREE.CylinderGeometry(1, 1, 1, 12),
@@ -97,85 +97,12 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   function scanSet(name){
     return {map:loadScan(name+'.webp',true),normalMap:loadScan(name+'法線.webp'),roughnessMap:loadScan(name+'粗糙度.webp')};
   }
-  const interiorWood=scanSet('木作紋理');
-  timber.setValues({...interiorWood,roughness:.84,normalScale:new THREE.Vector2(.67,.67)});
-  const dockFinish=new THREE.MeshStandardMaterial({...scanSet('棧橋風化木料'),roughness:.94,normalScale:new THREE.Vector2(.78,.78)});
-  const plasterFinish=new THREE.MeshStandardMaterial({...scanSet('灰泥'),roughness:.97,normalScale:new THREE.Vector2(.49,.49)});
-  const linen=new THREE.MeshStandardMaterial({...scanSet('亞麻'),roughness:.98,normalScale:new THREE.Vector2(.39,.39),side:THREE.DoubleSide});
-  const hardware=new THREE.MeshStandardMaterial({metalness:.83,roughness:.46});
-  // Wood fibres follow the long axis of each individual board. Use metres
-  // for sampling so an eight-metre joist does not stretch one texture tile.
-  function mapBuildingMaterials(material, finish) {
-    material.onBeforeCompile = shader => {
-      shader.vertexShader = 'varying vec3 buildingPoint;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
-        #include <uv_vertex>
-        vec3 localSize = vec3(1.);
-        vec3 anchor = vec3(0.);
-        #ifdef USE_INSTANCING
-          localSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-          anchor=instanceMatrix[3].xyz;
-          buildingPoint=(modelMatrix * instanceMatrix * vec4(position,1.)).xyz;
-        #else
-          buildingPoint=(modelMatrix * vec4(position,1.)).xyz;
-        #endif
-        vec3 p=position*localSize;
-        vec3 facing=abs(normal);
-        vec2 surfaceUv;
-        if(facing.y>.6) surfaceUv=p.xz;
-        else if(facing.x>.6) surfaceUv=p.zy;
-        else surfaceUv=p.xy;
-        ${finish!=='plaster' ? `
-          if(localSize.x>=max(localSize.y,localSize.z)) surfaceUv=vec2(facing.y>.6?p.z:p.y,p.x);
-          else if(localSize.z>=localSize.y) surfaceUv=vec2(facing.y>.6?p.x:p.y,p.z);
-          else surfaceUv=vec2(facing.x>.6?p.z:p.x,p.y);
-          surfaceUv*=vec2(.98,.72);
-          surfaceUv+=fract(anchor.xz*.618+vec2(anchor.y*.19,anchor.y*.35));
-          ${finish==='dock'?`// Each strip is a distinct length of weathered timber.
-            float board=floor(fract(dot(anchor.xz,vec2(.473,.671)))*8.);
-            float crossGrain=(facing.y>.6?p.z:p.y)/max(.04,facing.y>.6?localSize.z:localSize.y);
-            if(localSize.y>localSize.x&&localSize.y>localSize.z){
-              crossGrain=uv.x-.5;
-            }
-            surfaceUv.x=(board+.5+.92*clamp(crossGrain,-.5,.5))/8.;
-          `:''}
-        ` : 'surfaceUv=surfaceUv*.54+anchor.xz*.37;'}
-        #ifdef USE_MAP
-          vMapUv=surfaceUv;
-        #endif
-        #ifdef USE_NORMALMAP
-          vNormalMapUv=surfaceUv;
-        #endif
-        #ifdef USE_ROUGHNESSMAP
-          vRoughnessMapUv=surfaceUv;
-        #endif
-      `);
-      // Sky visibility decreases behind the roof overhang and at the room's
-      // corners. The desk lamp and direct sunlight keep their own paths.
-      shader.fragmentShader='varying vec3 buildingPoint;\n'+shader.fragmentShader
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-          roughnessFactor=clamp(roughnessFactor,.32,.98);
-          ${finish==='dock'?`float damp=1.-smoothstep(.04,.46,buildingPoint.y+.05*sin(buildingPoint.z*5.7));
-          diffuseColor.rgb*=mix(vec3(1.),vec3(.36,.39,.34),damp);
-          roughnessFactor=mix(roughnessFactor,.29,damp);`:''}
-        `)
-        .replace('#include <aomap_fragment>',`
-        #include <aomap_fragment>
-        float besideHouse=smoothstep(1.9,2.7,buildingPoint.x)*(1.-smoothstep(9.65,10.1,buildingPoint.x));
-        float interior=besideHouse*(1.-smoothstep(-5.,-.3,buildingPoint.z));
-        float roomShell=min(abs(buildingPoint.x-2.15),abs(buildingPoint.z+6.86));
-        float floorCrease=(1.-smoothstep(.04,.94,roomShell))*(1.-smoothstep(.02,.60,abs(buildingPoint.y-2.10)));
-        float ceilingCrease=(1.-smoothstep(.04,1.50,roomShell))*(1.-smoothstep(.03,.75,abs(buildingPoint.y-4.53)));
-        float backCorner=(1.-smoothstep(.05,.65,abs(buildingPoint.x-2.15)))*(1.-smoothstep(.04,.78,abs(buildingPoint.z+6.86)));
-        float escapeLight=1.-.62*max(max(floorCrease,ceilingCrease),backCorner);
-        reflectedLight.indirectDiffuse*=mix(1.,.43,interior)*escapeLight;
-        reflectedLight.indirectSpecular*=mix(1.,.64,interior);
-      `);
-    };
-    material.customProgramCacheKey=()=>finish;
-  }
-  mapBuildingMaterials(timber,'interior');
-  mapBuildingMaterials(dockFinish,'dock');
-  mapBuildingMaterials(plasterFinish,'plaster');
+  const dockFinish = timber;
+  const plasterFinish = paintedSurface(THREE, 'wall', {color:0xffffff});
+  const roofFinish = paintedSurface(THREE, 'roof', {color:0xffffff});
+  const linen = new THREE.MeshStandardMaterial({...scanSet('亞麻'), roughness:.98,
+    normalScale:new THREE.Vector2(.24,.24), side:THREE.DoubleSide});
+  const hardware = new THREE.MeshStandardMaterial({metalness:.54,roughness:.55});
 
   // Timber foundation, deck boards and the uncovered edge of the south veranda.
   for (const x of [2.15, 6, 9.85]) {
@@ -232,7 +159,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   measuringPost.position.set(4.0,2.10+1.14,-.992);
   measuringPost.castShadow=false;
   wood(frame, 6, 4.4, -1.08, 8.03, 0.31, 0.19);
-  wood(post, 6, 4.54, -4, 8.32, 0.12, 6.27);
+  wood(post, 6, 4.54, -4, 7.82, 0.12, 6.00);
   // A joined soffit and narrow skirting throw contact shadows at the wall edges.
   for(let board=0;board<29;board++){
     const z=-6.91+board*.204;
@@ -260,84 +187,199 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     mesh(g,fabric,'落地門亞麻簾');
   }
 
-  // Roof tiles follow the hip edges. Every course has a visible butt edge.
-  const roofPoints = [];
-  const roofColors = [];
-  const roofUV=[];
-  let roofStrip=0, roofOffset=0, tileStart=0;
-  const roofColor = new THREE.Color();
-  function face(a, b, c, color) {
-    roofColor.set(color);
-    const axis=b.clone().sub(a).cross(c.clone().sub(a));
-    const eaveAlongX=Math.abs(axis.z)>=Math.abs(axis.x);
-    for (const p of [a, b, c]) {
-      const u=eaveAlongX?p.x:p.z,alongSlope=eaveAlongX?p.z:p.x;
-      roofUV.push((roofStrip+.05+.90*THREE.MathUtils.clamp((u-tileStart)/.57,0,1))/8., alongSlope*.68+p.y*.19+roofOffset);
-      roofPoints.push(p.x, p.y, p.z);
-      roofColors.push(roofColor.r, roofColor.g, roofColor.b);
+  const cream = 0xffedc6;
+  const shutterBlue = 0x259fae;
+  const shutterDark = 0x21516e;
+  const siding = [0xfc95b0, 0xfa9bb6, 0xf78eab, 0xf893ae, 0xffa2b9];
+  const eaveHeight = 5.38;
+  const ridgeHeight = 8.92;
+  const wallLeft = 1.975;
+  const wallRight = 10.055;
+  const frontZ = -.87;
+  const backZ = -7.04;
+  const risePerMetre = (ridgeHeight-eaveHeight)/4.55;
+  const boardHeight = .275;
+
+  // Adjacent paint tones mark the laps. Coplanar edges stay continuous as
+  // each board narrows to less than a pixel in the island view.
+  const boardCorners = [], boardTints = [], boardUv = [], boardIndices = [];
+  function sidingFace(points, color) {
+    const first = boardCorners.length/3;
+    const pigment = new THREE.Color(color);
+    for (const point of points) {
+      boardCorners.push(...point);
+      boardTints.push(pigment.r, pigment.g, pigment.b);
+      boardUv.push((point[0]+point[2])*.41, point[1]*.38);
+    }
+    boardIndices.push(first,first+1,first+2,first,first+2,first+3);
+  }
+  function frontBoards(left, right, low, high, depth, gable = false) {
+    for (let y = low, row=0; y < high-.0001; y+=boardHeight,row++) {
+      const top = Math.min(y+boardHeight,high);
+      const halfWidth = h=>Math.max(.004,Math.min((right-left)/2,(ridgeHeight-h)/risePerMetre));
+      const x1 = gable ? 6-halfWidth(y) : left, x2 = gable ? 6+halfWidth(y) : right;
+      const x3 = gable ? 6+halfWidth(top) : right, x4 = gable ? 6-halfWidth(top) : left;
+      sidingFace([[x1,y,depth],[x2,y,depth],[x3,top,depth],[x4,top,depth]],siding[row%siding.length]);
     }
   }
-  function quad(a, b, c, d, color) {
-    face(a, b, d, color);
-    face(b, c, d, color);
+  frontBoards(wallLeft,4.08,2.10,4.38,frontZ);
+  frontBoards(7.04,wallRight,2.10,4.38,frontZ);
+  frontBoards(wallLeft,wallRight,4.38,ridgeHeight-.02,frontZ,true);
+  frontBoards(wallLeft,wallRight,2.10,ridgeHeight-.02,backZ,true);
+  function sideBoards(x, low, high, startZ, endZ) {
+    for(let y=low,row=0;y<high-.001;y+=boardHeight,row++) {
+      const top=Math.min(y+boardHeight,high);
+      sidingFace([[x,y,endZ],[x,y,startZ],[x,top,startZ],[x,top,endZ]],siding[(row+2)%siding.length]);
+    }
   }
-  const tileColors = [0xae8668, 0xc49c79, 0x9f795c, 0xb49376, 0xc3a389, 0xaf8b6d];
-  function shingleSlope(bottomL, bottomR, topL, topR, courses) {
-    quad(bottomL, bottomR, topR, topL, 0x6c4a36);
-    const at = (height, across) => bottomL.clone().lerp(topL, height)
-      .lerp(bottomR.clone().lerp(topR, height), across);
-    for (let row = 0; row < courses; row++) {
-      const lo = row / courses + 0.002;
-      const hi = (row + 1) / courses;
-      const tiles = Math.max(1, Math.round(at(lo, 0).distanceTo(at(lo, 1)) / 0.54));
-      for (let i = 0; i < tiles; i++) {
-        const left = i / tiles + 0.008 / tiles;
-        const right = (i + 1) / tiles - 0.008 / tiles;
-        const a = at(lo, left), b = at(lo, right), c = at(hi, right), d = at(hi, left);
-        const aEdge = a.clone(), bEdge = b.clone();
-        const lift = 0.037 + random() * 0.012;
-        a.y += lift; b.y += lift; c.y += 0.009; d.y += 0.009;
-        roofStrip=Math.floor(random()*8);roofOffset=random();
-        const alongX=Math.abs(b.x-a.x)>Math.abs(b.z-a.z);
-        tileStart=alongX?Math.min(a.x,b.x):Math.min(a.z,b.z);
-        quad(a, b, c, d, tileColors[Math.floor(random() * tileColors.length)]);
-        quad(aEdge, bEdge, b, a, 0x775036);
+  for(const x of [wallLeft,wallRight]) {
+    sideBoards(x,2.10,2.98,backZ,frontZ);
+    sideBoards(x,4.16,5.81,backZ,frontZ);
+    for(const [start,end] of [[backZ,-5.18],[-3.0,frontZ]]) sideBoards(x,2.98,4.16,start,end);
+  }
+  const weatherboards = new THREE.BufferGeometry();
+  weatherboards.setAttribute('position',new THREE.Float32BufferAttribute(boardCorners,3));
+  weatherboards.setAttribute('color',new THREE.Float32BufferAttribute(boardTints,3));
+  weatherboards.setAttribute('uv',new THREE.Float32BufferAttribute(boardUv,2));
+  weatherboards.setIndex(boardIndices);
+  weatherboards.computeVertexNormals();
+  mesh(weatherboards,paintedSurface(THREE,'wall',{color:0xffffff,vertexColors:true,side:THREE.DoubleSide}),'粉紅色搭接牆板');
+  for(const x of [wallLeft,wallRight]) for(const z of [frontZ,backZ])
+    wood(cream,x,3.95,z,.15,3.70,.15);
+  wood(cream,5.55,4.34,frontZ+.07,3.10,.15,.15);
+  for(const x of [4.08,7.04]) wood(cream,x,3.21,frontZ+.045,.14,2.23,.15);
+
+  const windowGlass = new THREE.MeshStandardMaterial({color:0x4297a7,
+    emissive:0xffb768,emissiveIntensity:0,roughness:.80});
+  function shutteredWindow(cx,cy,cz,width,height,yaw=0) {
+    const unit = (color,x,y,z,w,h,d,material=solid,roll=0) =>
+      box(color,cx+Math.cos(yaw)*x+Math.sin(yaw)*z,cy+y,cz-Math.sin(yaw)*x+Math.cos(yaw)*z,
+        w,h,d,yaw,0,roll,material);
+    unit(shutterDark,0,0,.04,width+.17,height+.18,.11);
+    unit(0xffffff,0,0,.105,width,height,.07,windowGlass);
+    unit(0x9bd3d8,-width*.25,height*.29,.15,width*.27,.033,.012,solid,.33);
+    unit(0x76bdc9,-width*.33,height*.19,.15,width*.13,.019,.012,solid,.33);
+    for(const x of [-1,1]) {
+      unit(cream,x*(width/2+.018),0,.16,.065,height+.12,.065);
+      const panelWidth = width*.38, center=x*(width/2+.10+panelWidth/2);
+      unit(shutterDark,center,0,.075,panelWidth+.045,height+.08,.115);
+      unit(shutterBlue,center,0,.15,panelWidth-.035,height-.025,.055);
+      for(let row=0;row<5;row++) {
+        const level=-height*.37+row*height*.18;
+        unit(0x227f98,center,level,.195,panelWidth-.085,.075,.053);
+        unit(0x6ac8c4,center,level+.027,.218,panelWidth-.085,.021,.023);
       }
     }
+    unit(cream,0,-height/2-.07,.17,width+.29,.115,.25);
+    unit(cream,0,height/2+.03,.17,width+.15,.085,.115);
+    unit(cream,0,0,.18,width,.040,.035);
+    unit(cream,0,0,.18,.040,height,.035);
   }
-  const sw = v(1.32, 4.61, -0.35), se = v(10.68, 4.61, -0.35);
-  const nw = v(1.32, 4.61, -7.65), ne = v(10.68, 4.61, -7.65);
-  const westRidge = v(4.52, 6.11, -4), eastRidge = v(7.48, 6.11, -4);
-  shingleSlope(sw, se, westRidge, eastRidge, 12);
-  shingleSlope(ne, nw, eastRidge, westRidge, 12);
-  shingleSlope(nw, sw, westRidge, westRidge, 12);
-  shingleSlope(se, ne, eastRidge, eastRidge, 12);
-  for (const [a, b] of [[sw, westRidge], [nw, westRidge], [se, eastRidge], [ne, eastRidge], [westRidge, eastRidge]]) {
-    strut(a.clone().add(v(0, 0.05, 0)), b.clone().add(v(0, 0.05, 0)), 0.073, 0x986344);
+  shutteredWindow(7.15,6.35,frontZ,1.22,1.05);
+  shutteredWindow(3.05,3.26,frontZ,1.04,1.0);
+  shutteredWindow(8.50,3.26,frontZ,1.36,1.0);
+  // East and west windows use the same construction around real openings.
+  for (const side of [-1,1])
+    shutteredWindow(side===1?wallRight:wallLeft,3.56,-4.09,1.86,1.10,side*Math.PI/2);
+
+  // The lettering is built from drawn strokes. The wall's paint and seams
+  // remain visible between letters, even when the camera approaches the porch.
+  const letters = {
+    K:[[[0,0],[0,1]],[[.98,0],[.05,.49],[1,1]]],
+    A:[[[0,1],[.45,.02],[.59,0],[1,1]],[[.19,.65],[.81,.65]]],
+    M:[[[0,1],[0,0],[.5,.59],[1,0],[1,1]]],
+    E:[[[1,0],[0,0],[0,1],[1,1]],[[.02,.48],[.77,.48]]],
+    H:[[[0,0],[0,1]],[[1,0],[1,1]],[[0,.48],[1,.48]]],
+    O:[[[.19,0],[.79,.01],[1,.21],[.98,.78],[.82,.99],[.21,1],[.01,.81],[0,.2],[.19,0]]],
+    U:[[[0,0],[0,.77],[.18,.99],[.73,1],[1,.78],[1,0]]],
+    S:[[[.97,.10],[.81,.02],[.23,0],[.02,.17],[.02,.35],[.2,.48],[.77,.53],[.96,.70],[.93,.89],[.74,1],[.15,.97],[0,.85]]]
+  };
+  const signTexture=illustration(704,400,ctx=>{
+    ctx.lineCap='square';ctx.lineJoin='round';
+    function word(word,x,y,letterWidth,height,step) {
+      [...word].forEach((letter,i)=>{
+        const draw=(color,weight,ox,oy)=>{
+          ctx.strokeStyle=color;ctx.lineWidth=weight;
+          for(const shape of letters[letter]) {
+            ctx.beginPath();
+            shape.forEach(([u,v],j)=>{
+              const px=x+i*step+u*letterWidth+(1-v)*12+ox, py=y+v*height+oy;
+              if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+            });
+            ctx.stroke();
+          }
+        };
+        draw('#fff0d1',29,2,3);
+        draw('#d33342',24,0,0);
+      });
+    }
+    ctx.translate(15,23);ctx.rotate(-.055);
+    word('KAME',56,20,80,122,112);
+    word('HOUSE',31,183,75,122,101);
+  });
+  const sign=mesh(new THREE.PlaneGeometry(3.91,2.25),
+    new THREE.MeshLambertMaterial({map:signTexture,transparent:true,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-1}), '牆上手繪的 KAME HOUSE 字樣');
+  sign.position.set(4.79,5.71,frontZ+.05);
+  sign.castShadow=false;
+
+  const eaveReach = 4.55;
+  const pitch = Math.atan(risePerMetre);
+  const slopeLength = Math.hypot(eaveReach,ridgeHeight-eaveHeight);
+  const roofFront = -.38, roofBack = -7.65, roofMidZ=(roofFront+roofBack)/2;
+  for (const side of [-1,1]) {
+    const roll=-side*pitch;
+    const onRoof=(along,above)=>[6+side*along*Math.cos(pitch)+side*above*Math.sin(pitch),
+      ridgeHeight-along*Math.sin(pitch)+above*Math.cos(pitch)];
+    const [centreX,centreY]=onRoof(slopeLength/2,0);
+    box(0x903448,centreX,centreY,roofMidZ,slopeLength,.27,roofFront-roofBack,0,0,roll,roofFinish);
+    // Large overlapping courses read as enamel panels from the beach. A few
+    // short registration strokes suggest hand-laid seams without a fine grid.
+    const courseLength=slopeLength/6;
+    for(let row=0;row<6;row++) {
+      const [px,py]=onRoof((row+.5)*courseLength,.126);
+      const reds=[0xe84d3f,0xe95342,0xea4f40,0xe65341,0xe85140,0xed5743];
+      box(reds[row],px,py,roofMidZ,courseLength-.026,.060,roofFront-roofBack+.025,0,0,roll,roofFinish);
+      for(let col=0;col<3;col++) {
+        const offset=1.12+col*2.03+(row%2)*.49;
+        const [sx,sy]=onRoof((row+.69)*courseLength,.159);
+        box(0xc74043,sx,sy,roofFront-offset,courseLength*.43,.008,.032,0,0,roll,roofFinish);
+      }
+    }
+    for(const z of [roofFront+.01,roofBack-.01]) {
+      box(cream,centreX,centreY-.063,z,slopeLength+.09,.178,.105,0,0,roll);
+      const [tx,ty]=onRoof(slopeLength/2,.14);
+      box(0xff7350,tx,ty,z,slopeLength+.12,.11,.13,0,0,roll,roofFinish);
+    }
+    const [ex,ey]=onRoof(slopeLength,.10);
+    box(0xb33642,ex,ey,roofMidZ,.15,.18,roofFront-roofBack+.10,0,0,roll,roofFinish);
   }
-  // A lower lean-to shades the front posts while keeping the doorway open.
-  shingleSlope(v(1.74, 4.31, 2.22), v(10.26, 4.31, 2.22),
-    v(1.74, 4.57, -0.75), v(10.26, 4.57, -0.75), 9);
-  const roofGeometry = new THREE.BufferGeometry();
-  roofGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roofPoints, 3));
-  roofGeometry.setAttribute('color', new THREE.Float32BufferAttribute(roofColors, 3));
-  roofGeometry.computeVertexNormals();
-  roofGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(roofUV,2));
-  const shingleFinish=new THREE.MeshStandardMaterial({...scanSet('屋面木瓦'),normalScale:new THREE.Vector2(.84,.84),
-    roughness:.97,vertexColors:true,side:THREE.DoubleSide});
-  mesh(roofGeometry,shingleFinish,'四坡木瓦與南廊屋簷');
-  for (const x of [2.12, 6.35, 9.88]) {
-    wood(post, x, 3.17, 1.78, 0.17, 2.16, 0.17);
-    strut(v(x, 3.86, 1.78), v(x + (x < 9 ? 0.4 : -0.4), 4.19, 1.78), 0.095, frame, shapes.box);
-    strut(v(x, 3.87, 1.78), v(x, 4.23, 1.36), 0.09, frame, shapes.box);
+  box(0xf66a4d,6,ridgeHeight+.18,roofMidZ,.25,.17,roofFront-roofBack+.18,0,0,0,roofFinish);
+  // Tapered brick chimney intersects the roof on the rear, ocean-facing pitch.
+  const chimneyX=7.83, chimneyZ=-5.9;
+  box(0xab5153,chimneyX,8.27,chimneyZ,.63,2.16,.67);
+  for(let row=0;row<6;row++) {
+    const cy=7.46+row*.32;
+    box(row%2?0xd96958:0xd47764,chimneyX,cy,chimneyZ,.65,.298,.70);
+    box(0xb15450,chimneyX+(row%2?-.13:.16),cy,chimneyZ+.354,.024,.295,.01);
   }
-  wood(frame, 6, 4.25, 1.8, 8.5, 0.17, 0.16);
-  for (let i = 0; i < 14; i++) {
-    strut(v(1.93 + i * 0.63, 4.23, 2.13), v(1.93 + i * 0.63, 4.47, -0.72), 0.09, frame, shapes.box);
+  box(0xe88a72,chimneyX,9.37,chimneyZ,.83,.19,.85);
+  box(0x743b47,chimneyX,9.476,chimneyZ,.51,.028,.54);
+  // The compact porch shelters the opening, leaving the windows and their
+  // shutters visible from the dock. The desk camera stands inside this bay.
+  const porchMiddle=5.5, porchWidth=3.62;
+  const porchPitch=.16;
+  box(0xce4447,porchMiddle,4.42,.50,porchWidth,.14,2.80,0,porchPitch,0,roofFinish);
+  box(0xff7662,porchMiddle,4.49,.50,porchWidth+.055,.08,2.82,0,porchPitch,0,roofFinish);
+  wood(cream,porchMiddle,4.19,1.85,porchWidth+.07,.15,.14);
+  for(const x of [3.84,7.16]) {
+    wood(cream,x,3.17,1.77,.14,2.15,.14);
+    wood(0x579b9d,x,2.25,1.77,.21,.31,.21);
+    strut(v(x,3.86,1.77),v(x+(x<5?.27:-.27),4.13,1.77),.07,cream,shapes.box);
   }
   for (const x of [2.1, 9.9]) {
-    wood(frame, x, 2.78, 0.22, 0.085, 0.09, 2.78);
-    for (let i = 0; i < 7; i++) wood(frame, x, 2.44, -0.85 + i * 0.37, 0.048, 0.62, 0.048);
+    wood(cream,x,2.79,.22,.085,.10,2.78);
+    for(let i=0;i<6;i++) wood(cream,x,2.43,-.79+i*.44,.056,.62,.056);
   }
 
   // Desk, woven chair and shaded brass lamp.
@@ -512,12 +554,6 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
         leaf.x + sign * 0.04, leaf.y, leaf.z, 0.076, 0.012, 0.034, h * 0.50, 0.31, sign * 0.36);
     }
   }
-  // Stained slatted shutters cast a striped shadow on the east wall.
-  for (const z of [-6.56, -4.31, -1.53]) {
-    for (let i = 0; i < 9; i++) {
-      box(0x946d49, 10.04, 3.05 + i * 0.11, z, 0.095, 0.076, 0.56, 0, 0, -0.24, timber);
-    }
-  }
   // A rattan pendant reinforces the lit bedroom from the distant island view.
   const bedroomLight = new THREE.PointLight(0xffc87d, 3.4, 4.5, 2);
   bedroomLight.position.set(8.65, 3.45, -4.5);
@@ -555,19 +591,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   const path = new THREE.CatmullRomCurve3([
     v(3.7, 0, 3.82), v(4.85, 0, 4.75), v(7.23, 0, 6.30), v(8.38, 0, 8.13), v(10, 0, 10.95)
   ]);
-  // The path uses the same local limestone as the reef, sampled in metres across each slab.
-  const stoneScan=limestoneSurfaces(THREE);
-  const paving=new THREE.MeshStandardMaterial({map:stoneScan.map,normalMap:stoneScan.relief,
-    normalScale:new THREE.Vector2(.69,.69),roughness:.91});
-  mapBuildingMaterials(paving,'plaster');
-  paving.defines={USE_PACKED_NORMALMAP:1};
-  const applyStoneCoordinates=paving.onBeforeCompile;
-  paving.onBeforeCompile=shader=>{
-    applyStoneCoordinates(shader);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\n roughnessFactor *= texture2D(normalMap,vNormalMapUv).b;');
-  };
-  paving.customProgramCacheKey=()=>'stone-paving';
+  const paving = paintedSurface(THREE, 'rock', {color:0xffffff});
   const stoneColors = [0xd7c6a6, 0xcabba3, 0xdfcfaf, 0xbfb49f];
   for (let i = 0; i < 16; i++) {
     const p = path.getPointAt(i / 15);
@@ -583,7 +607,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     const t = (i + 0.5) / 5;
     wood(floorWood[i], 10, approachHeight + (0.74 - approachHeight) * t, 10.25 + t * 0.75, 1.56, 0.09, 0.16);
   }
-  const dockBoards = [0xb29f86, 0xc9ad8c, 0xc4b099, 0xb59c82, 0xb8a38d];
+  const dockBoards = [0xcb995f, 0xd4a673, 0xdbad7a, 0xc79568, 0xd2a372];
   for (let i = 0; i < 40; i++) {
     const z = 11.1 + i * 0.2;
     wood(dockBoards[i % dockBoards.length], 10, 0.752, z, 1.60 + 0.03 * random(), 0.096, 0.189,0,dockFinish);
@@ -646,6 +670,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   }
   return function updateVillaLights(daylight){
     const lamps=1.-daylight;
+    windowGlass.emissiveIntensity=.06+1.38*lamps;
     lamp.intensity=.6+5.8*lamps;
     bedroomLight.intensity=.8+9.*lamps;
     luminous.emissiveIntensity=.15+7.*lamps;

@@ -1,3 +1,5 @@
+import {brushTexture, paintingDaylight, threePaintValues} from './painted-surface.js';
+
 // Each relief image stores the matching scan's tangent normal X/Y and roughness in RGB.
 const scans = new Map();
 const compactTextures = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 900;
@@ -20,6 +22,8 @@ export function limestoneSurfaces(THREE) {
 
 export function detailTerrain(THREE, material) {
   const textures = {
+    groundPaint: {value: brushTexture(THREE, 'ground')},
+    paintingDaylight,
     drySand: {value: scan(THREE, 'dry-beach-sand-color')},
     sandSurface: {value: scan(THREE, 'dry-beach-sand-relief')},
     shellBank: {value: scan(THREE, 'tideline-coral-gravel-color')},
@@ -32,6 +36,8 @@ export function detailTerrain(THREE, material) {
     shader.vertexShader = 'attribute vec2 shoreProfile; varying vec2 shoreline; varying vec3 terrainPoint;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n shoreline=shoreProfile; terrainPoint=position;');
     shader.fragmentShader = `
+      uniform float paintingDaylight; uniform sampler2D groundPaint;
+      ${threePaintValues}
       varying vec2 shoreline;
       varying vec3 terrainPoint;
       uniform sampler2D drySand, sandSurface, shellBank, shellSurface, leafLitter, litterSurface;
@@ -75,11 +81,16 @@ export function detailTerrain(THREE, material) {
       float intertidal=smoothstep(-1.7,-.15,metresInland)*(1.-smoothstep(3.7,5.4,metresInland));
       float shellCover=clamp(.83*driftline+.59*shellPockets*intertidal+.32*(1.-smoothstep(.22,1.35,abs(boundary))),0.,.98);
 
+      float dry=smoothstep(.04,.42,terrainPoint.y);
+      vec3 landColor=vec3(0.);
+      vec2 groundSlope=vec2(0.);
+      float groundRoughness=1.;
+      if(dry<1.) {
       GroundSample sand=scanGround(drySand,sandSurface,p,2.25,.37,1.);
       vec3 sandTone=mix(vec3(1.67,1.83,2.30),vec3(.76,.88,1.15),moisture);
-      vec3 landColor=sand.color*sandTone;
-      vec2 groundSlope=sand.slope*mix(1.12,.64,moisture);
-      float groundRoughness=mix(sand.roughness*.94,.19+.13*medium,moisture);
+      landColor=sand.color*sandTone;
+      groundSlope=sand.slope*mix(1.12,.64,moisture);
+      groundRoughness=mix(sand.roughness*.94,.19+.13*medium,moisture);
       if(shellCover>.002){
         GroundSample gravel=scanGround(shellBank,shellSurface,p,2.35,-.75,5.);
         landColor=mix(landColor,gravel.color*mix(vec3(1.79,1.69,1.54),vec3(.96,1.01,1.05),moisture),shellCover);
@@ -99,7 +110,33 @@ export function detailTerrain(THREE, material) {
       landColor*=mix(vec3(1.),vec3(1.65,1.82,1.94),bed);
       landColor*=1.+.05*bed*cos(ridgePhase)+.10*(broad-.5)-.13*driftline;
       groundSlope+=vec2(.057,.021)*sin(ridgePhase)*bed;
+      }
+      if(dry>0.) {
+        vec2 strokeUV=p*vec2(.37,.46);
+        float strokes=texture2D(groundPaint,strokeUV).r;
+        float wash=smoothstep(.41,.46,broad+.14*(medium-.5));
+        vec3 shorePaint=mix(vec3(.88,.61,.32),vec3(1.,.79,.46),.35+.47*wash);
+        vec3 leaves=mix(vec3(.22,.45,.105),vec3(.43,.61,.125),wash);
+        // Sparse crescent-shaped strokes follow the strand, painted in world space.
+        vec2 sweep=mat2(.965,.26,-.26,.965)*p*vec2(1.3,2.2);
+        sweep.x+=floor(sweep.y)*.43;
+        vec2 cell=floor(sweep), local=fract(sweep)-.5;
+        float choice=landHash(cell+17.);
+        float offset=(landHash(cell-11.)-.5)*.32;
+        float ridge=.09*local.x+.36*local.x*local.x+offset;
+        float stroke=(1.-smoothstep(.017,.055,abs(local.y-ridge)))*
+          (1.-smoothstep(.22,.41,abs(local.x)))*smoothstep(.67,.81,choice);
+        shorePaint*=1.-.19*stroke;
+        shorePaint+=vec3(.10,.085,.049)*stroke*smoothstep(.0,.16,local.x);
+        float turf=smoothstep(-.18,.24,boundary+.25*(medium-.5));
+        landColor=mix(landColor,mix(shorePaint,leaves,turf)*(.76+.25*strokes),dry);
+        groundSlope*=1.-dry;
+        groundRoughness=mix(groundRoughness,.99,dry);
+      }
       diffuseColor.rgb=landColor;`)
+      .replace('#include <opaque_fragment>', `outgoingLight=mix(outgoingLight,
+        paintLighting(diffuseColor.rgb,reflectedLight.directDiffuse,outgoingLight,paintingDaylight),dry);
+        #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(groundRoughness,.11,1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal=normalize(normal+mat3(viewMatrix)*vec3(groundSlope.x,0.,groundSlope.y));`);

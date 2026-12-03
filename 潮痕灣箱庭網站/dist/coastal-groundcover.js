@@ -1,3 +1,5 @@
+import {paintedSurface} from './painted-surface.js';
+
 // Source meshes use metres and the upper-left UV convention of glTF.
 const assets = new URL('./groundcover-assets/', import.meta.url);
 
@@ -39,25 +41,34 @@ export function buildGroundcover(THREE, scene, groundHeight) {
     seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
-  function texture(name, color) {
-    const compact = color && matchMedia('(max-width: 759px), (pointer: coarse)').matches;
-    const map = loader.load(new URL((compact ? 'mobile/' : '')+name, assets).href);
-    map.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    map.flipY = false;
-    map.anisotropy = 8;
+  function foliageMask(name) {
+    const compact=matchMedia('(max-width: 759px), (pointer: coarse)').matches;
+    const map=loader.load(new URL((compact?'mobile/':'')+name+'-color.webp',assets).href);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.flipY=false;
+    map.anisotropy=4;
     return map;
   }
   function bendLeaves(material) {
+    const paint=material.onBeforeCompile.bind(material);
+    const program=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>program+'-coastal-foliage';
     material.onBeforeCompile = shader => {
-      if (material.isMeshStandardMaterial) {
-        // Forward-scattered daylight reveals green tissue on the shaded side of a leaf.
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
-          #if NUM_DIR_LIGHTS > 0
-            float foliageBacklight = smoothstep(-.28,.88,-dot(normal,directionalLights[0].direction));
-            outgoingLight += diffuseColor.rgb * (.16+.74*foliageBacklight) * vec3(.94,1.08,.66) * clamp(directionalLights[0].color*.36,vec3(0.),vec3(1.));
-          #endif
-          #include <opaque_fragment>
-        `);
+      paint(shader);
+      if(material.isMeshToonMaterial){
+        shader.vertexShader='attribute float bladeHeight; varying float foliageHeight;\n'+shader.vertexShader
+          .replace('#include <color_vertex>','#include <color_vertex>\nfoliageHeight=bladeHeight;');
+        shader.fragmentShader='varying float foliageHeight;\n'+shader.fragmentShader
+          .replace('#include <map_fragment>',`#include <map_fragment>
+            // Retain the alpha silhouette; reserve the interior for two pigment values.
+            float markings=smoothstep(.10,.13,diffuseColor.g+.18*diffuseColor.r);
+            vec3 root=mix(vec3(.041,.202,.113),vec3(.066,.32,.135),markings);
+            vec3 tip=mix(vec3(.105,.405,.117),vec3(.33,.59,.123),markings);
+            diffuseColor.rgb=mix(root,tip,smoothstep(.12,.89,foliageHeight));`)
+          .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+            #ifdef UPRIGHT_GRASS
+              normal=normalize(mix(normal,normalize(viewMatrix[1].xyz),.84));
+            #endif`);
       }
       shader.uniforms.plantTime = time;
       shader.uniforms.plantWind = wind;
@@ -107,15 +118,10 @@ export function buildGroundcover(THREE, scene, groundHeight) {
   async function populate() {
     const materials=new Map();
     for (const name of coverTypes) {
-      const albedo=texture(name+'-color.webp',true);
-      const normal=texture(name+'-normal.webp',false);
-      const surface=texture(name+'-occlusion-roughness.webp',false);
-      const material=new THREE.MeshStandardMaterial({
-        map:albedo, normalMap:normal, aoMap:surface, aoMapIntensity:.46,
-        roughnessMap:surface, roughness:.91, alphaTest:name==='coastal-grass'?.34:.42,
-        side:THREE.DoubleSide, metalness:0
+      const material=paintedSurface(THREE,'wall',{
+        map:foliageMask(name),alphaTest:name==='coastal-grass'?.4:.48,side:THREE.DoubleSide
       });
-      material.normalScale.set(.73,.73);
+      if(name==='coastal-grass')material.defines={...material.defines,UPRIGHT_GRASS:1};
       bendLeaves(material);
       materials.set(name,material);
     }
@@ -130,6 +136,10 @@ export function buildGroundcover(THREE, scene, groundHeight) {
         const mesh=new THREE.InstancedMesh(shape.geometry,material,subset.length);
         mesh.name=({'round-leaf':'條紋竹芋','feather-fern':'羽葉蕨叢','coastal-grass':'海岸草叢'})[name];
         const top=shape.geometry.boundingBox.max.y;
+        const position=shape.geometry.getAttribute('position');
+        const heights=new Float32Array(position.count);
+        for(let i=0;i<heights.length;i++)heights[i]=position.getY(i)/top;
+        shape.geometry.setAttribute('bladeHeight',new THREE.BufferAttribute(heights,1));
         subset.forEach((plant,index)=>{
           const scale=plant.height/top;
           transform.position.set(plant.x,plant.y,plant.z);
@@ -139,8 +149,8 @@ export function buildGroundcover(THREE, scene, groundHeight) {
           const light=.78+.23*random();
           mesh.setColorAt(index,new THREE.Color().setRGB(light*.96,light,light*(.86+.15*random())));
         });
-        mesh.receiveShadow=true;
-        mesh.castShadow=true;
+        mesh.receiveShadow=name!=='coastal-grass';
+        mesh.castShadow=mesh.receiveShadow;
         mesh.customDepthMaterial=new THREE.MeshDepthMaterial({
           depthPacking:THREE.RGBADepthPacking,map:material.map,alphaTest:material.alphaTest,side:THREE.DoubleSide
         });

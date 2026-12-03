@@ -1,4 +1,4 @@
-import {growCoastalCanopy} from './canopy-scan.js';
+import {brushTexture,paintedSurface,paintingDaylight,threePaintValues} from './painted-surface.js';
 
 // All distances are in metres. Z increases towards the open bay.
 export function buildIslandNature(THREE, scene, groundHeight) {
@@ -15,15 +15,22 @@ export function buildIslandNature(THREE, scene, groundHeight) {
   const textureLoader = new THREE.TextureLoader();
   const useCompactTrees=matchMedia('(max-width: 759px), (pointer: coarse)').matches;
   const treeTextureBase=useCompactTrees ? new URL('mobile/',assets) : assets;
-  function photoTexture(name, isColour = true) {
-    const map = textureLoader.load(new URL(name,treeTextureBase).href);
-    map.colorSpace = isColour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    map.anisotropy = 8;
+  function paintedTexture(width,height,draw) {
+    const canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    draw(canvas.getContext('2d'),width,height);
+    const map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.anisotropy=4;
     return map;
   }
   const windTime = {value: 0}, windPower = {value: 1}, leafDaylight = {value: 1};
   function windMaterial(mat) {
+    const paint=mat.onBeforeCompile.bind(mat);
+    const program=mat.customProgramCacheKey();
+    mat.customProgramCacheKey=()=>program+'-island-wind';
     mat.onBeforeCompile = shader => {
+      paint(shader);
       if(mat.emissiveMap){
         shader.uniforms.leafDaylight=leafDaylight;
         shader.fragmentShader='uniform float leafDaylight;\n'+shader.fragmentShader.replace(
@@ -77,8 +84,8 @@ export function buildIslandNature(THREE, scene, groundHeight) {
       geometry.setAttribute('leafFlex',new THREE.Float32BufferAttribute(flex,2));
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
-      const material = new THREE.MeshStandardMaterial({
-        vertexColors: true, roughness: 0.92,
+      const material = paintedSurface(THREE,'wall',{
+        vertexColors: true,
         side: doubleSided ? THREE.DoubleSide : THREE.FrontSide
       });
       const mesh = new THREE.Mesh(geometry, material);
@@ -95,9 +102,7 @@ export function buildIslandNature(THREE, scene, groundHeight) {
   const palmBark = batch();
   const leaves = batch();
   const stone = batch();
-  const barkPhoto = photoTexture('海岸喬木枝條色彩.webp');
-  barkPhoto.wrapS = barkPhoto.wrapT = THREE.RepeatWrapping;
-  const barkColour = colour('#76684d');
+  const barkColour=colour('#9b725e');
 
   function branch(bottom, top, bottomRadius, topRadius, tint, sides = 9) {
     const axis = top.clone().sub(bottom).normalize();
@@ -134,77 +139,152 @@ export function buildIslandNature(THREE, scene, groundHeight) {
     target.quad(start, spine, end, right);
   }
 
-  const broadleafColours = ['#e8efd9','#c2dfbd','#e2e5c7','#b0cda9','#ecdfb0','#d5e7c3'];
-  const sprays = batch();
-  function leafSpray(root, tip, across, width, tint, flex, angle) {
-    const atlas=Math.floor(random()*4), u=(atlas%2)*.5, v=Math.floor(atlas/2)*.5;
-    const p = root.clone().lerp(tip,.51);p.y+=width*.17;
-    const centre = p.clone();centre.y+=width*.085;
-    const points = [[root,0,.03,.05], [root.clone().addScaledVector(across,width*.20),1,.03,.07],
-      [p.clone().addScaledVector(across,-width*.53),0,.50,.5], [centre,.5,.5,.52],
-      [p.clone().addScaledVector(across,width*.53),1,.5,.54],
-      [tip.clone().addScaledVector(across,-width*.43),0,.99,1],[tip.clone().addScaledVector(across,width*.43),1,.99,1]];
-    points[0][0]=root.clone().addScaledVector(across,-width*.20);
-    const indices=points.map(([pt,column,row,bend])=>sprays.vertex(pt,tint,u+.005+column*.49,v+row*.497,flex*bend,angle));
-    for(const [a,b,c] of [[0,1,3],[0,3,2],[1,4,3],[2,3,5],[3,6,5],[3,4,6]])sprays.triangle(indices[a],indices[b],indices[c]);
-  }
-  const canopyPositions=[
-    [-15,-4,4.1,2.0],[-13.2,-7.1,5.0,2.2],[-11,-9,5.5,2.5],[-8.3,-10.1,5.85,2.6],
-    [-4.9,-10.8,6.3,2.4],[-1.7,-11.6,5.9,2.3],[1.1,-12.0,5.3,2.35],[3.8,-12,4.9,2.05],
-    [7.3,-11.3,4.6,2.0],[10.1,-10.6,5.4,2.35],[13,-8.6,4.7,2.1],[15.4,-6.2,4.3,1.85],
-    [16,-3.9,3.5,1.7],[-13,-4.6,4.4,1.9],[-10.4,-6.6,5.1,2.1],[-7,-8.1,4.9,1.9],
-    [-3.7,-8.3,4.9,1.9],[-.7,-8.8,4.75,1.8],[-16.3,-.5,3.5,1.6]
-  ];
-  growCoastalCanopy(THREE,forest,assets,canopyPositions,groundHeight,photoTexture,windShadow)
-    .catch(error=>console.warn('海岸喬木模型無法載入',error));
-
-  // Shrubs fill the sheltered spaces between the high crown and the leaf litter.
-  const thickets=[[-15,2.6,2.3],[-14,-2.5,3.3],[-10,-5,2.7],[-7,-7.8,3.2],
-    [-2,-8.8,3.25],[4,-10.5,2.7],[10,-9.5,2.65],[13,-6,3.0],[15,-1.4,1.9],[-16,4,1.3]];
-  for(const [cx,cz,extent] of thickets){
-    for(let k=0;k<16;k++){
-      const angle=between(0,fullCircle),distance=Math.sqrt(random())*extent;
-      const x=cx+Math.sin(angle)*distance,z=cz+Math.cos(angle)*distance,level=groundHeight(x,z);
-      if(level<.3)continue;
-      const root=vector(x,level-.025,z),height=between(.78,2.8)*(z<0?1.25:.88);
-      const branchCount=Math.round(between(6,10)), tint=colour(choose(broadleafColours));
-      for(let n=0;n<branchCount;n++){
-        const a=n*2.39996+angle,h=height*between(.45,.94),radius=height*between(.3,.76);
-        const fork=root.clone().add(vector(Math.cos(a)*radius*.31,h*.42,Math.sin(a)*radius*.31));
-        const tip=root.clone().add(vector(Math.cos(a)*radius,h,Math.sin(a)*radius));
-        if(n%2===0)branch(root,fork,.02*height,.006*height,barkColour,5);
-        leafSpray(fork,tip,vector(-Math.sin(a),between(-.4,.4),Math.cos(a)).normalize(),
-          height*between(.42,.70),tint.clone().multiplyScalar(between(.62,1.06)),height*.16,a);
+  // Rounded canopy masses carry broad painted planes. The darker underside
+  // belongs to each lobe so it stays attached when the branch moves.
+  const grove=batch(), leafyTwigs=batch();
+  const broadleafClusters=paintedTexture(256,256,(ctx,w,h)=>{
+    const shades=['#207865','#32875b','#37995b','#5ca950','#79b657','#a0c761'];
+    function leaflet(x,y,angle,length,width,shade) {
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      ctx.fillStyle=shades[shade];ctx.beginPath();ctx.moveTo(0,0);
+      ctx.bezierCurveTo(-length*.02,-width*.55,length*.59,-width*.56,length,0);
+      ctx.quadraticCurveTo(length*.50,width*.65,0,0);ctx.fill();
+      if(shade>=3){
+        ctx.fillStyle=shades[Math.min(5,shade+1)];ctx.beginPath();ctx.moveTo(length*.12,-width*.06);
+        ctx.quadraticCurveTo(length*.46,-width*.46,length*.89,-width*.035);
+        ctx.lineTo(length*.34,-width*.12);ctx.closePath();ctx.fill();
+      }
+      ctx.restore();
+    }
+    for(let spray=0;spray<12;spray++){
+      const angle=-Math.PI+.27+spray*.225;
+      const startX=w*(.46+between(-.11,.11)),startY=h*(.88+between(-.06,.03));
+      const reach=h*between(.59,.76),dx=Math.cos(angle)*reach*.63,dy=Math.sin(angle)*reach;
+      const tone=spray%3;
+      for(let j=0;j<6;j++){
+        const t=.23+j*.137;
+        const x=startX+dx*t,y=startY+dy*t;
+        const length=w*(.17-.07*t)*between(.83,1.12);
+        for(const side of [-1,1]){
+          leaflet(x,y,angle+side*(.67+.18*Math.cos(j+spray)),length,length*.54,
+            Math.min(5,tone+(j>3?2:1)));
+        }
+        if(j===5)leaflet(x,y,angle,length*.86,length*.36,Math.min(5,tone+3));
       }
     }
+  });
+  function leafySpray(base,tip,tangent,width,phase,tint) {
+    const low=base.clone().addScaledVector(tangent,-width*.41);
+    const high=tip.clone().addScaledVector(tangent,-width*.5);
+    const middle=base.clone().lerp(tip,.52);middle.y+=width*.14;
+    const a=leafyTwigs.vertex(low,tint,0,0,.045,phase);
+    const b=leafyTwigs.vertex(base.clone().addScaledVector(tangent,width*.41),tint,1,0,.045,phase);
+    const c=leafyTwigs.vertex(tip.clone().addScaledVector(tangent,width*.5),tint,1,1,.13,phase);
+    const d=leafyTwigs.vertex(high,tint,0,1,.13,phase);
+    const e=leafyTwigs.vertex(middle,tint,.5,.52,.09,phase);
+    for(const [left,right] of [[a,b],[b,c],[c,d],[d,a]])leafyTwigs.triangle(left,right,e);
   }
+  function canopyLobe(center,radius,height,phase) {
+    const rows=[];
+    const colours=['#247a66','#25815d','#3d9656','#6ead56','#88b861'];
+    const sections=13;
+    for(let j=0;j<5;j++){
+      const row=[],ring=[.16,.75,1,.64,.05][j];
+      for(let k=0;k<sections;k++){
+        const a=k*fullCircle/sections;
+        const scallop=1+.15*Math.sin(3*a+phase)+.13*Math.cos(5*a-phase);
+        const p=center.clone().add(vector(Math.cos(a)*ring*radius*scallop,
+          ([-.72,-.49,-.08,.44,.67][j]+.135*Math.sin(4*a+phase)*ring)*height,
+          Math.sin(a)*ring*radius*.85*scallop));
+        const tint=colour(colours[j]).multiplyScalar(.91+.11*Math.cos(a*2+phase));
+        row.push(grove.vertex(p,tint,0,0,.05+ring*.11,phase));
+      }
+      rows.push(row);
+    }
+    for(let j=1;j<rows.length;j++)for(let k=0;k<sections;k++){
+      const next=(k+1)%sections;
+      grove.quad(rows[j-1][k],rows[j][k],rows[j][next],rows[j-1][next]);
+    }
+    for(let k=1;k<sections-1;k++){
+      grove.triangle(rows[0][0],rows[0][k],rows[0][k+1]);
+      grove.triangle(rows[4][0],rows[4][k+1],rows[4][k]);
+    }
+    // Project leafy sprays from the canopy surface. Different slopes at
+    // the skirt and crown interrupt the outline from every camera angle.
+    for(let k=0;k<21;k++){
+      const angle=k*2.4+phase;
+      const tier=k%3,r=[.78,.57,.25][tier]*radius;
+      const axis=vector(Math.sin(angle),0,Math.cos(angle));
+      const side=vector(Math.cos(angle),between(-.16,.16),-Math.sin(angle)).normalize();
+      const base=center.clone().addScaledVector(axis,r);
+      base.y+=height*[-.24,.03,.34][tier];
+      const tip=base.clone().addScaledVector(axis,radius*between(.46,.79));
+      tip.y+=height*(tier===0?between(-.40,.09):between(.45,.85));
+      leafySpray(base,tip,side,radius*between(.93,1.39),phase,
+        colour(tier===0?'#a8d3cb':tier===1?'#edf7c7':'#fff3a4'));
+    }
+  }
+  const canopyPositions=[[-14.4,-4,3.1,2.0],[-11.1,-8.4,5.10,1.8],[-7.9,-9.5,3.0,2.6],
+    [-3.9,-10.5,4.05,2.15],[-.3,-11.3,3.4,1.55],[5.3,-12.1,3.45,2.15],
+    [10.65,-10.0,4.55,1.82],[13.75,-6.4,3.50,2.07],[15.4,-3.7,2.50,1.55]];
+  for(const [x,z,height,radius] of canopyPositions){
+    const root=vector(x,groundHeight(x,z)-.08,z);
+    const fork=root.clone().add(vector(.23,height*.42,.12));
+    branch(root,fork,.19,.12,barkColour);
+    const count=4+Math.floor(random()*3);
+    for(let i=0;i<count;i++){
+      const a=i*2.4+x;
+      const extent=i===count-1?.13:radius*between(.41,.76);
+      const center=root.clone().add(vector(extent*Math.cos(a),
+        height*(i===count-1?1:between(.70,.91)),extent*Math.sin(a)));
+      branch(fork,center,.095,.038,barkColour,7);
+      canopyLobe(center,radius*between(.58,.82),radius*between(.47,.68),a);
+    }
+  }
+  const canopy=grove.surface(forest,'海岸林的樹冠');
+  canopy.receiveShadow=false;
+  windShadow(canopy);
+  const crownSprays=leafyTwigs.surface(forest,'海岸樹冠的層疊闊葉',true);
+  crownSprays.material.map=broadleafClusters;crownSprays.material.alphaTest=.45;
+  crownSprays.receiveShadow=false;
+  windShadow(crownSprays);
 
-  // Overlapping scans have individual apertures; light can pass through the crown.
-  const treeLeaves=sprays.surface(forest,'海岸闊葉樹梢',true);
-  treeLeaves.material.color.setHex(0xf0ebd2);
-  treeLeaves.material.roughness=.96;
-  treeLeaves.material.envMapIntensity=.52;
-  treeLeaves.material.map=photoTexture('海岸灌木枝梢.webp');
-  treeLeaves.material.alphaTest=.33;
-  // The scene is copied from a single-sampled colour target. Keep retained leaf pixels opaque.
-  treeLeaves.material.alphaToCoverage=false;
-
-  treeLeaves.material.emissive.setHex(0x536644);
-  treeLeaves.material.emissiveMap=treeLeaves.material.map;
-  treeLeaves.material.emissiveIntensity=.75;
-  treeLeaves.material.needsUpdate=true;
-  windShadow(treeLeaves);
-
-  const animatedPalms = [];
-  const frondPhoto=photoTexture('實拍棕櫚羽狀葉.webp');
-  const palmLeafTints=['#e9e0b4','#f7ecc5','#dfe5ba','#e4d399','#f5e6b2','#d5e1b1'];
+  const animatedPalms=[];
+  const paintedFrond=paintedTexture(256,512,(ctx,width,height)=>{
+    // Leave slits of sky between long spear-shaped leaflets. Within each
+    // leaflet a second painted plane follows the fold, from stem to tip.
+    for(let i=0;i<12;i++){
+      const t=(i+.5)/12,y=height*(.94-.82*t);
+      const span=(.22+.78*Math.pow(Math.sin(Math.PI*(.10+.90*t)),.66))*width*.48;
+      const dy=height*(.035+.07*Math.sin(t*Math.PI));
+      for(const side of [-1,1]){
+        const root=width*.5;
+        const tip=root+side*span,tipY=y-dy-(side>0?3:0);
+        const base=19-7*t;
+        ctx.fillStyle=side>0?'#2ca65b':'#218750';
+        ctx.beginPath();ctx.moveTo(root,y+base);
+        ctx.quadraticCurveTo(root+side*span*.49,y+base*.71,tip,tipY);
+        ctx.quadraticCurveTo(root+side*span*.63,y-base*1.33,root,y-base*.40);
+        ctx.closePath();ctx.fill();
+        ctx.fillStyle=side>0?'#82c64e':'#54b555';
+        ctx.beginPath();ctx.moveTo(root,y-base*.4);
+        ctx.quadraticCurveTo(root+side*span*.63,y-base*1.33,tip,tipY);
+        ctx.quadraticCurveTo(root+side*span*.34,y+base*.15,root,y+2);
+        ctx.closePath();ctx.fill();
+      }
+    }
+    ctx.fillStyle='#9cc354';ctx.beginPath();ctx.moveTo(width*.48,height);
+    ctx.lineTo(width*.498,height*.16);ctx.lineTo(width*.52,0);
+    ctx.lineTo(width*.508,height*.2);ctx.lineTo(width*.514,height);ctx.fill();
+  });
+  const palmLeafTints=['#f4ffd4','#deffe9','#ecffd0','#dbf7d4'];
   function palm(x,z,height,leanX,leanZ,spread) {
     const origin=vector(x,groundHeight(x,z)-.08,z);
     const bend=between(-.28,.28),twist=between(0,fullCircle);
     function trunkAt(t) {
       return origin.clone().add(vector(leanX*t*t+bend*Math.sin(Math.PI*t),height*t,leanZ*t*t));
     }
-    // A continuous curved surface carries the complete photographed bark around the stem.
+    // Continuous UVs wrap the painted leaf scars around the curved stem.
     const rings=26, sides=20;
     const uStart=between(0,1),vStart=between(0,1);
     let lower=null;
@@ -223,16 +303,16 @@ export function buildIslandNature(THREE, scene, groundHeight) {
     }
     const crown=new THREE.Group();
     crown.position.copy(trunkAt(1));forest.add(crown);
-    const fronds=batch(), count=23,spin=between(0,fullCircle);
+    const fronds=batch(), count=15,spin=between(0,fullCircle);
     for(let i=0;i<count;i++){
       const level=(i+.5)/count,angle=spin+i*2.39996+between(-.15,.15);
       const axis=vector(Math.cos(angle),0,Math.sin(angle)),side=vector(-axis.z,0,axis.x);
       const length=spread*between(.83,1.13)*(1-.38*level**2);
       const rootAngle=-.19+1.69*level+.13*Math.sin(i);
-      const sag=.20+.48*(1-level)+between(-.11,.11),curl=between(-.17,.20),width=length*between(.42,.54);
-      const isOld=i<3;
-      const tint=colour(isOld?choose(['#d0ae71','#ccac67','#dfc38b']):choose(palmLeafTints));
-      const rows=25,segments=8;let previous=null;
+      const sag=.20+.48*(1-level)+between(-.11,.11),curl=between(-.17,.20),width=length*between(.42,.52);
+      const isOld=i===0;
+      const tint=colour(isOld?choose(['#e7d781','#f8e5a9']):choose(palmLeafTints));
+      const rows=16,segments=4;let previous=null;
       for(let j=0;j<=rows;j++){
         const t=j/rows;
         const travel=length*t*(Math.cos(rootAngle)*.83+.13+.22*t);
@@ -253,44 +333,52 @@ export function buildIslandNature(THREE, scene, groundHeight) {
         previous=row;
       }
     }
-    const foliage=fronds.surface(crown,'實拍羽狀棕櫚葉',true);
-    const mat=foliage.material;mat.map=frondPhoto;mat.alphaTest=.29;mat.roughness=.68;
-    mat.emissive.setHex(0xb6b696);mat.emissiveMap=frondPhoto;mat.emissiveIntensity=.48;
+    const foliage=fronds.surface(crown,'雙色羽狀棕櫚葉',true);
+    const mat=foliage.material;mat.map=paintedFrond;mat.alphaTest=.41;foliage.receiveShadow=false;
+    mat.emissive.setHex(0xb4dabd);mat.emissiveMap=paintedFrond;mat.emissiveIntensity=.24;
     windShadow(foliage);animatedPalms.push([crown,between(0,fullCircle)]);
   }
   palm(-7,3,6.35,.74,.38,3.25);
   palm(-11,.5,7.35,-1.07,.65,3.45);
-  palm(13,4,6.7,1.05,.24,3.45);
-  palm(14.7,7.3,4.85,.59,.61,2.55);
+  palm(14.3,2.5,6.9,1.1,.24,3.35);
+  palm(16.45,6.4,4.95,.73,.58,2.55);
   palm(-11.5,-4,6.9,-.22,-.37,2.95);
 
   const trunksOfPalms=palmBark.surface(forest,'棕櫚樹皮');
   const palmMaterial=trunksOfPalms.material;
-  palmMaterial.map=photoTexture('棕櫚樹皮色彩.webp');
-  palmMaterial.normalMap=photoTexture('棕櫚樹皮法線.webp',false);
-  palmMaterial.roughnessMap=photoTexture('棕櫚樹皮粗糙度.webp',false);
-  for(const map of [palmMaterial.map,palmMaterial.normalMap,palmMaterial.roughnessMap])map.wrapS=map.wrapT=THREE.RepeatWrapping;
-  palmMaterial.normalScale.set(.79,.79);palmMaterial.roughness=.92;
-  palmMaterial.color.setHex(0xfff6e2);
-    // Rosettes, grasses and banks of salt-tolerant shrubs under the palms.
+  palmMaterial.map=paintedTexture(256,256,(ctx,w,h)=>{
+    ctx.fillStyle='#c69a6c';ctx.fillRect(0,0,w,h);
+    for(let i=0;i<4;i++){
+      const y=12+i*64;
+      ctx.fillStyle='#a6755a';
+      ctx.beginPath();ctx.moveTo(0,y);
+      ctx.bezierCurveTo(w*.31,y-13,w*.70,y+13,w,y);
+      ctx.lineTo(w,y+5);ctx.bezierCurveTo(w*.68,y+18,w*.37,y-4,0,y+6);
+      ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#e9bb83';ctx.lineWidth=3;ctx.beginPath();
+      ctx.moveTo(w*.12,y+8);ctx.quadraticCurveTo(w*.27,y+4,w*.47,y+9);ctx.stroke();
+    }
+  });
+  palmMaterial.map.wrapS=palmMaterial.map.wrapT=THREE.RepeatWrapping;
+  // Rosettes and paddle leaves grow in distinct clusters under the palms.
   function rosette(x,z,size,tint) {
     const ground = groundHeight(x,z);
     if(ground<.22) return;
     const root=vector(x,ground+.015,z);
     const twist=between(0,fullCircle);
-    for(let i=0;i<16;i++) {
+    for(let i=0;i<9;i++) {
       const a=twist+i*2.4;
       const s=vector(-Math.sin(a),0,Math.cos(a));
       const r=size*between(.32,1), h=size*between(.3,.93);
       const end=root.clone().add(vector(Math.cos(a)*r,h,Math.sin(a)*r));
-      blade(leaves, root, end, s, size*between(.028,.067), size*.28, tint.clone().multiplyScalar(between(.8,1.13)));
+      blade(leaves, root, end, s, size*between(.055,.095), size*.28, tint.clone().multiplyScalar(between(.8,1.13)));
     }
   }
-  const groundPlants = ['#839053','#778e49','#9a9e60','#5f7b4d','#829d60','#758c65','#607849'];
+  const groundPlants = ['#66bb64','#8bc763','#64ad60','#25896c','#55aa65'];
   const patches = [[-14,2,2.1],[-12,2.7,2.1],[-6.3,1.5,2.1],[-9,-3,2.8],[-4,-5.6,2.0],[-.6,-6,1.8],
     [1,-8.6,1.5],[13,-4.9,1.8],[14.5,-1,2],[15,3,1.8],[13.7,5.6,1.3],[-14,6,1.2]];
   for(const [cx,cz,r] of patches) {
-    for(let i=0;i<24;i++) {
+    for(let i=0;i<8;i++) {
       const a=between(0,fullCircle), w=Math.sqrt(random())*r;
       rosette(cx+Math.cos(a)*w,cz+Math.sin(a)*w,between(.21,.67),colour(choose(groundPlants)));
     }
@@ -307,7 +395,7 @@ export function buildIslandNature(THREE, scene, groundHeight) {
       const base=centre.clone().addScaledVector(axis,size*.085);
       base.y+=size*between(.22,.54);
       branch(centre,base,size*.035,size*.017,colour('#93a66f'),5);
-      const green=colour(choose(['#557c4f','#6e965b','#809c55','#486f49','#8ea05f']));
+      const green=colour(choose(['#248c6a','#61b658','#84c45c','#2b905e','#65b75d']));
       let previous=null;
       for(let j=0;j<=15;j++){
         const t=j/15;
@@ -336,10 +424,7 @@ export function buildIslandNature(THREE, scene, groundHeight) {
     [-14,-6.5,2.0],[-8.9,-5.1,1.25],[8.7,-8.5,1.95]])paddlePlant(x,z,r);
 
   const understory=leaves.surface(forest,'闊葉與林下植物',true);windShadow(understory);
-  const trunks=bark.surface(forest,'樹幹、分枝與棕櫚葉痕');
-  trunks.material.map=barkPhoto;trunks.material.bumpMap=barkPhoto;trunks.material.bumpScale=.048;
-  trunks.material.vertexColors=false;trunks.material.color.setHex(0xfff3df);
-  trunks.material.roughness=.96;trunks.material.needsUpdate=true;
+  bark.surface(forest,'海岸林的樹幹與分枝');
 
   // Broad, rounded slabs eroded by deep parallel channels. Keep the rock foot
   // below the sand; a distinct wet band follows sea level in world space.
@@ -411,6 +496,8 @@ export function buildIslandNature(THREE, scene, groundHeight) {
     const material=new THREE.MeshStandardMaterial({map:albedo,normalMap:normal,roughnessMap:arm,aoMap:arm,roughness:.93,aoMapIntensity:.63});
     material.normalScale.set(.82,.82);
     material.onBeforeCompile=shader=>{
+      shader.uniforms.rockBrush={value:brushTexture(THREE,'rock')};
+      shader.uniforms.paintingDaylight=paintingDaylight;
       shader.vertexShader='varying vec3 coastRockPosition;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`
         #include <worldpos_vertex>
         vec4 surfacePoint=vec4(transformed,1.);
@@ -418,11 +505,51 @@ export function buildIslandNature(THREE, scene, groundHeight) {
           surfacePoint=instanceMatrix*surfacePoint;
         #endif
         coastRockPosition=(modelMatrix*surfacePoint).xyz;`);
-      shader.fragmentShader='varying vec3 coastRockPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-        float wetBand=1.-smoothstep(.02,.62,coastRockPosition.y+.09*sin(coastRockPosition.x*1.7+coastRockPosition.z*.48));
-        diffuseColor.rgb*=mix(vec3(1.18,1.14,1.09),vec3(.46,.54,.50),wetBand);`)
+      shader.fragmentShader='varying vec3 coastRockPosition; uniform sampler2D rockBrush; uniform float paintingDaylight;\n'+threePaintValues+shader.fragmentShader
+        .replace('#include <color_fragment>',`#include <color_fragment>
+          float wetBand=1.-smoothstep(.02,.62,coastRockPosition.y+.09*sin(coastRockPosition.x*1.7+coastRockPosition.z*.48));
+          diffuseColor.rgb*=mix(vec3(1.18,1.14,1.09),vec3(.46,.54,.50),wetBand);
+          float dryStone=smoothstep(.02,.37,coastRockPosition.y);
+          vec2 mineralPlane=vec2(coastRockPosition.x+.55*coastRockPosition.z,coastRockPosition.y+.21*coastRockPosition.z);
+          vec3 pigment=texture2D(rockBrush,mineralPlane*.64).rgb*vec3(.72,.565,.50);
+          diffuseColor.rgb=mix(diffuseColor.rgb,pigment,dryStone);`)
+        .replace('#include <normal_fragment_maps>',`vec3 stonePlane=normal;
+          #include <normal_fragment_maps>
+          normal=normalize(mix(normal,stonePlane,dryStone));`)
         .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-          roughnessFactor=mix(roughnessFactor,.22,wetBand*.86);`);
+          roughnessFactor=mix(mix(roughnessFactor,.22,wetBand*.86),1.,dryStone);`)
+        .replace('#include <opaque_fragment>',`
+          vec3 paintedStone=paintLighting(diffuseColor.rgb,reflectedLight.directDiffuse,
+            outgoingLight,paintingDaylight);
+          float darkFace=1.-smoothstep(.16,.39,dot(reflectedLight.directDiffuse/max(diffuseColor.rgb,vec3(.01)),vec3(.22,.69,.09)));
+          // Resolve shaded planes against the open sky and sand even when
+          // the primary sunlight is entirely behind the headland.
+          vec3 rockNormal=inverseTransformDirection(stonePlane,viewMatrix);
+          float bedding=coastRockPosition.y*.70 + mineralPlane.x*.20
+            + .14*abs(fract(mineralPlane.x*.54)-.5) + .09*sin(mineralPlane.x*2.);
+          float shelf=fract(bedding);
+          float grain=.08*sin(mineralPlane.x*2.1+coastRockPosition.z*.64)
+            +.07*sin(bedding*7.);
+          float facing=dot(rockNormal,normalize(vec3(-.67,.66,.33)))+grain;
+          vec3 rockPigment=mix(vec3(.081,.092,.157),vec3(.177,.197,.295),smoothstep(-.13,-.065,facing));
+          rockPigment=mix(rockPigment,vec3(.318,.300,.372),smoothstep(.35,.41,facing));
+          float skyline=smoothstep(.47,.62,rockNormal.y+grain);
+          rockPigment=mix(rockPigment,vec3(.605,.492,.415),skyline);
+          float exposedSeam=(1.-smoothstep(.018,.074,shelf))*smoothstep(.10,.46,rockNormal.y+.20);
+          rockPigment=mix(rockPigment,vec3(.687,.584,.496),exposedSeam*.61);
+          float split=(1.-smoothstep(.026,.066,fract(bedding+.06)))
+            *smoothstep(.04,.61,sin(mineralPlane.x*1.94+coastRockPosition.z*.57));
+          rockPigment*=1.-.24*split;
+          rockPigment*=.92+.08*texture2D(rockBrush,mineralPlane*.64).r;
+          paintedStone=mix(paintedStone,rockPigment,darkFace*paintingDaylight);
+          float pencil=mineralPlane.x*6.6-mineralPlane.y*10.5;
+          float footprint=max(fwidth(pencil),.025);
+          float stroke=1.-smoothstep(.075,.075+footprint,abs(fract(pencil)-.5));
+          float pencilGroup=smoothstep(.22,.69,sin(mineralPlane.x*4.+mineralPlane.y)*cos(mineralPlane.y*3.));
+          paintedStone*=1.-.47*darkFace*stroke*pencilGroup*(1.-smoothstep(.18,.46,footprint))*paintingDaylight;
+          outgoingLight=mix(outgoingLight,paintedStone,dryStone);
+          #include <opaque_fragment>`);
+
     };
     return {geometry,material};
   }

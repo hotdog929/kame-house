@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {buildIslandLight} from './island-light.js';
+import {paintingDaylight} from './painted-surface.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {groundHeight,buildCoast} from './island-coast.js';
 import {buildIslandNature} from './island-nature.js';
@@ -12,13 +13,13 @@ import {buildIslandVilla} from './island-villa.js';
 const get=id=>document.getElementById(id);
 const viewer=get('viewer'), world=get('world'), status=get('status'), dialog=get('journal');
 const presets={
-  lagoon:{name:"潮痕灣別墅",eye:[15.4,3.75,24.5],look:[.2,.15,-1.0],fov:52},
+  lagoon:{name:"龜仙人小島",eye:[18.0,4.1,24.0],look:[4.1,2.65,-1.3],fov:45},
   dining:{name:'海岸餐桌',eye:[.55,4.2,8.0],look:[-.8,1.78,4.65],fov:43},
   mooring:{name:'棧橋泊位',eye:[16.1,2.22,19.1],look:[11.6,.48,16.55],fov:44},
-  island:{name:'潮痕灣別墅',eye:[20,34,48],look:[0,1,0]},
+  island:{name:'龜仙人小島',eye:[20,34,48],look:[0,1,0]},
   shallows:{name:'棧橋海床',eye:[7.4,3.15,18.5],look:[2.7,-1.10,16.7],fov:48},
   rocks:{name:'花崗岩岬',eye:[-5,1.1,13],look:[-16,1.3,6],fov:45},
-  villa:{name:'南廊書桌',eye:[3.8,3.65,1.5],look:[4.9,3.05,-2.6],fov:48}
+  villa:{name:'南廊書桌',eye:[5.20,3.72,.84],look:[5.05,3.03,-2.63],fov:48}
 };
 let active='lagoon', renderer, controls, camera, updateVillaLights, updateGroundcover, updateNature, updateWatercraft, coastalLamps, renderCoast, lights;
 let windStrength=1;
@@ -101,6 +102,7 @@ function render(){
   elapsed=playingTime(performance.now());
   updateIslandTime(elapsed);
   const daylight=lights.skyUniforms.daylight.value;
+  paintingDaylight.value=daylight;
   updateVillaLights(daylight);
   updateWatercraft(elapsed,windStrength);
   coastalLamps.update(elapsed,windStrength,daylight);
