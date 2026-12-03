@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {illustratedIsland} from './illustrated-island.js';
 import {swellTerms} from './surface-waves.js';
 import {islandSky} from './island-sky.js';
 
@@ -272,20 +273,13 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
   let lastCaustic=-Infinity,lastWind=-1;
   const ocean=new T.Mesh(seaGrid(),new T.ShaderMaterial({uniforms,vertexShader:waterVertex,fragmentShader:waterFragment,depthTest:false,depthWrite:false}));
   ocean.frustumCulled=false;waterScene.add(ocean);
-  const copyFragment=`
-    uniform sampler2D source;
-    uniform float captureScale;
-    varying vec2 st;
-    void main(){
-      gl_FragColor=texture2D(source,(st-.5)/captureScale+.5);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`;
   const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{source:{value:colorTarget.texture},captureScale:uniforms.captureScale},
+    uniforms:{source:{value:colorTarget.texture},sceneDepth:uniforms.depthScene,captureScale:uniforms.captureScale,
+      viewport:uniforms.viewport,cameraProjection:uniforms.cameraProjection,boxed:uniforms.boxed,
+      screenToView:{value:new T.Matrix4()},cameraWorld:{value:new T.Matrix4()},...light.skyUniforms},
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:copyFragment
+    fragmentShader:illustratedIsland
   }));
   copy.frustumCulled=false;copyScene.add(copy);
   const size=new T.Vector2();
@@ -298,6 +292,8 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
     for(const i of [0,4,8,12,1,5,9,13])projection.elements[i]/=captureScale;
     captureCamera.projectionMatrixInverse.copy(projection).invert();
     uniforms.viewport.value.copy(size);uniforms.cameraProjection.value.copy(projection);
+    copy.material.uniforms.screenToView.value.copy(camera.projectionMatrixInverse);
+    copy.material.uniforms.cameraWorld.value.copy(camera.matrixWorld);
     camera.getWorldDirection(uniforms.viewDirection.value);
     uniforms.parallelView.value=camera.isOrthographicCamera===true;uniforms.boxed.value=boxed;
     uniforms.seaTime.value=time;uniforms.wind.value=strength;
