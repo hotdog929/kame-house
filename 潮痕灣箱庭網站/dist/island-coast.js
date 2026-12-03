@@ -91,8 +91,8 @@ export function buildCoast(scene,renderer,light,buoyUniforms){
   const field=new T.DataTexture(values,width,height,T.RedFormat);field.minFilter=field.magFilter=T.LinearFilter;field.needsUpdate=true;
   const animateBed=buildSeabed(T,scene,groundHeight,shoreDistance);
   const draw=createWater(renderer,scene,field,light,buoyUniforms);
-  return function renderCoast(camera,time,strength,boxed,useReplay){
+  return function renderCoast(camera,time,strength,boxed){
     rim.visible=boxed;animateBed(time);
-    draw(camera,time,strength,boxed,useReplay);
+    draw(camera,time,strength,boxed);
   };
 }

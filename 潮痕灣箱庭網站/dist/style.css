@@ -26,8 +26,6 @@ main{height:calc(100svh - 68px);min-height:560px;display:grid;grid-template-colu
 #viewer.detail .conditions i{background:#fff9}
 #island-clock{font-variant-numeric:tabular-nums}
 
-.display-tools #replay-color{width:auto;min-width:5.3em;padding:0 .7em;font-size:14px;font-weight:600}
-#replay-color[aria-pressed=true]{background:#284a40;color:#fff}
 
 @media(min-width:1001px) and (max-width:1390px){
   #views{gap:12px;padding-inline:18px}

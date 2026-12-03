@@ -35,9 +35,8 @@ export function buildCoastalLamps(T,scene,groundHeight) {
     shapes.get(geometry).push(transform.matrix.clone());
   }
   const landLights=[];
-  function lamp(parent,name,x,y,z,color,power,range,radius,heightOffset=0){
+  function lamp(parent,name,x,y,z,color,power,range){
     const source=new T.PointLight(color,0,range,2);
-    source.userData.opticalEmitter={radius,heightOffset};
     source.name=name;source.position.set(x,y,z);parent.add(source);
     return {source,power};
   }
@@ -52,7 +51,7 @@ export function buildCoastalLamps(T,scene,groundHeight) {
       part(land,cylinder,bronze,x+Math.cos(angle)*radius*.74,y+height-.12,z+Math.sin(angle)*radius*.74,.008,.18,.008);
     }
     part(land,cap,bronze,x,y+height-.006,z,radius*1.12,.064,radius*1.12);
-    landLights.push(lamp(land,name,x,y+height-.12,z,0xffc489,power,height*7.3,radius*.71));
+    landLights.push(lamp(land,name,x,y+height-.12,z,0xffc489,power,height*7.3));
   }
   lowLamp(4.35,5.48,.69,.132,'石階下的步道燈',5);
   lowLamp(8.72,7.02,.63,.127,'石徑轉彎燈',4.5);
@@ -71,7 +70,7 @@ export function buildCoastalLamps(T,scene,groundHeight) {
     const rot=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),normal));
     part(land,disc,stainless,x,y+.022,z,.128,.041,.128,rot.x,rot.y,rot.z);
     part(land,disc,gardenGlass,x+normal.x*.018,y+.022+normal.y*.018,z+normal.z*.018,.090,.026,.090,rot.x,rot.y,rot.z);
-    landLights.push(lamp(land,'嵌地石徑燈',x,y+.13,z,0xffd69d,1.20,2.35,.09,-.09));
+    landLights.push(lamp(land,'嵌地石徑燈',x,y+.13,z,0xffd69d,1.20,2.35));
   }
   groundLamp(3.,3.5);groundLamp(6.27,6.56);groundLamp(10.48,9.76);
 
@@ -84,7 +83,7 @@ export function buildCoastalLamps(T,scene,groundHeight) {
   part(land,cap,bronze,lampX,hangY-.02,poleZ,.16,.08,.16);
   part(land,cylinder,tableGlass,lampX,hangY-.17,poleZ,.10,.24,.10);
   part(land,disc,bronze,lampX,hangY-.31,poleZ,.125,.05,.125);
-  landLights.push(lamp(land,'餐桌提燈',lampX,hangY-.18,poleZ,0xffce92,17,6,.10));
+  landLights.push(lamp(land,'餐桌提燈',lampX,hangY-.18,poleZ,0xffce92,17,6));
 
   function buoy(x,z,color,paint,name){
     const body=new T.Group();body.name=name;scene.add(body);
@@ -104,7 +103,7 @@ export function buildCoastalLamps(T,scene,groundHeight) {
     }
     part(body,cap,graphite,0,.704,0,.126,.051,.126);
     part(body,box,solar,0,.738,0,.159,.014,.129,-.1);
-    const {source,power}=lamp(body,name+'信號燈',0,.61,0,color,5.0,4.2,.08,-.015);
+    const {source,power}=lamp(body,name+'信號燈',0,.61,0,color,5.0,4.2);
     return {body,x,z,glass,source,power};
   }
   const buoys=[buoy(-6.25,14.2,0xffac4c,amber,'西側琥珀浮標'),buoy(15.5,14.7,0x9ee4d2,seaGreen,'東側青綠浮標')];

@@ -370,7 +370,6 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   round(0xffe5ae, 4.55, 3.19, -2.73, 0.205, 0.009, luminous);
   const lamp = new THREE.PointLight(0xffcb82, 3.2, 4.5, 2);
   lamp.position.set(4.55, 3.16, -2.73);
-  lamp.userData.opticalEmitter={radius:.15,heightOffset:.14};
   villa.add(lamp);
   const bookTexture = illustration(768, 400, (ctx, width, height) => {
     ctx.fillStyle = '#f0e1bd'; ctx.fillRect(0, 0, width, height);
@@ -522,7 +521,6 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   // A rattan pendant reinforces the lit bedroom from the distant island view.
   const bedroomLight = new THREE.PointLight(0xffc87d, 3.4, 4.5, 2);
   bedroomLight.position.set(8.65, 3.45, -4.5);
-  bedroomLight.userData.opticalEmitter={radius:.075,heightOffset:.39};
   villa.add(bedroomLight);
   round(brass, 8.65, 4.18, -4.5, 0.018, 0.59);
   const weave=illustration(256,128,(ctx,w,h)=>{

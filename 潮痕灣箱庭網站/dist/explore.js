@@ -21,7 +21,7 @@ const presets={
   villa:{name:'南廊書桌',eye:[3.8,3.65,1.5],look:[4.9,3.05,-2.6],fov:48}
 };
 let active='lagoon', renderer, controls, camera, updateVillaLights, updateGroundcover, updateNature, updateWatercraft, coastalLamps, renderCoast, lights;
-let windStrength=1, replayEnabled=true;
+let windStrength=1;
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Elapsed playing time comes from a monotonic clock, including skipped animation frames.
 let elapsed=0, playedSeconds=0, startedAt=0, lastPaint=0, displayedMinute=-1;
@@ -108,7 +108,7 @@ function render(){
   updateGroundcover(elapsed,windStrength);
   const background=scene.background;
   if(active==='island')scene.background=null;
-  renderCoast(camera,elapsed,windStrength,active==='island',replayEnabled);
+  renderCoast(camera,elapsed,windStrength,active==='island');
   scene.background=background;
 }
 function motionLabel(){
@@ -137,7 +137,6 @@ async function start(){
   await lights.ready;
   renderCoast=drawCoast;
   get('motion').disabled=false;
-  get('replay-color').disabled=false;
   startedAt=performance.now();
   selectView(active);new ResizeObserver(resize).observe(world);motionLabel();status.textContent='';gl.setAnimationLoop(frame);
 }
@@ -145,18 +144,13 @@ function stillMode(error){
   console.error(error);renderer?.setAnimationLoop(null);renderer?.domElement.remove();renderer=null;
   clock.hidden=true;period.textContent='傍晚';
   world.style.backgroundSize='cover';world.style.backgroundPosition='center';
-  ['zoom-in','zoom-out','reset-view','motion','wind','replay-color'].forEach(id=>get(id).disabled=true);
+  ['zoom-in','zoom-out','reset-view','motion','wind'].forEach(id=>get(id).disabled=true);
   document.querySelector('.gesture').hidden=true;
   status.textContent='目前顯示固定鏡位，可在下方切換。';status.style.top='auto';status.style.bottom='2.6rem';selectView(active);
 }
 document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>selectView(b.dataset.view));
 get('zoom-in').onclick=()=>zoom(1.2);get('zoom-out').onclick=()=>zoom(1/1.2);
 get('reset-view').onclick=()=>selectView(active);
-get('replay-color').onclick=()=>{
-  replayEnabled=!replayEnabled;
-  get('replay-color').setAttribute('aria-pressed',String(replayEnabled));
-  render();
-};
 get('motion').onclick=()=>{
   const now=performance.now();
   playedSeconds=playingTime(now);

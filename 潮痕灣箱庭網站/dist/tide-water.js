@@ -1,5 +1,4 @@
 import * as T from 'three';
-import {createReplayCamera,directReplayOutput} from './replay-color.js';
 import {swellTerms} from './surface-waves.js';
 import {islandSky} from './island-sky.js';
 
@@ -249,7 +248,6 @@ function seaGrid(){
 
 export function createWater(renderer,scene,coastField,light,buoyUniforms){
   let captureCamera;
-  const replayEnabled={value:true};
   const captureScale=1.375;
   const bedTarget=new T.WebGLRenderTarget(1024,1024,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter});
   bedTarget.depthTexture=new T.DepthTexture(1024,1024,T.UnsignedIntType);
@@ -263,10 +261,8 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
     minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true
   });
   colorTarget.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
-  const replay=renderer.extensions.has('EXT_color_buffer_float')
-    ?createReplayCamera(scene,light.skyUniforms,colorTarget.depthTexture,captureScale):null;
   const uniforms={
-    replayEnabled,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
+    seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
     coastField:{value:coastField},rippleMap:{value:loadSurfaceWaves()},...light.skyUniforms,...buoyUniforms,
     focusedLight:{value:null},bedDepth:{value:bedTarget.depthTexture},bedRadiance:{value:bedTarget.texture},colorScene:{value:colorTarget.texture},depthScene:{value:colorTarget.depthTexture},
     viewDirection:{value:new T.Vector3()},viewport:{value:new T.Vector2(1,1)},
@@ -274,12 +270,11 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
   };
   const caustics=makeCaustics(uniforms);uniforms.focusedLight.value=caustics.target.texture;
   let lastCaustic=-Infinity,lastWind=-1;
-  const ocean=new T.Mesh(seaGrid(),new T.ShaderMaterial({uniforms,vertexShader:waterVertex,fragmentShader:replay?waterFragment:directReplayOutput(waterFragment),depthTest:false,depthWrite:false}));
+  const ocean=new T.Mesh(seaGrid(),new T.ShaderMaterial({uniforms,vertexShader:waterVertex,fragmentShader:waterFragment,depthTest:false,depthWrite:false}));
   ocean.frustumCulled=false;waterScene.add(ocean);
   const copyFragment=`
     uniform sampler2D source;
-    uniform float captureScale,daylight;
-    uniform vec2 viewport;
+    uniform float captureScale;
     varying vec2 st;
     void main(){
       gl_FragColor=texture2D(source,(st-.5)/captureScale+.5);
@@ -287,15 +282,14 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
       #include <colorspace_fragment>
     }`;
   const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{source:{value:colorTarget.texture},captureScale:uniforms.captureScale,daylight:uniforms.daylight,viewport:uniforms.viewport,replayEnabled},
+    uniforms:{source:{value:colorTarget.texture},captureScale:uniforms.captureScale},
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:replay?copyFragment:directReplayOutput(copyFragment)
+    fragmentShader:copyFragment
   }));
   copy.frustumCulled=false;copyScene.add(copy);
   const size=new T.Vector2();
-  return function renderWater(camera,time,strength,boxed,useReplay){
-    replayEnabled.value=useReplay;
+  return function renderWater(camera,time,strength,boxed){
     renderer.getDrawingBufferSize(size);colorTarget.setSize(Math.ceil(size.x*captureScale),Math.ceil(size.y*captureScale));
     if(captureCamera?.type!==camera.type)captureCamera=camera.clone();
     camera.updateMatrixWorld();captureCamera.copy(camera);
@@ -320,10 +314,8 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
       lastWind=strength;lastCaustic=time;
     }
     renderer.setRenderTarget(colorTarget);renderer.render(scene,captureCamera);
-    if(useReplay&&replay) replay.begin(renderer,size);
-    else renderer.setRenderTarget(null);
+    renderer.setRenderTarget(null);
     renderer.render(copyScene,screenCamera);
     renderer.autoClear=false;renderer.render(waterScene,camera);renderer.autoClear=true;
-    if(useReplay&&replay) replay.present(renderer,camera,size);
   };
 }
