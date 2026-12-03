@@ -1,0 +1,39 @@
+實拍天空與別墅材質
+
+低角度海島天空.hdr
+Table Mountain 1 (Pure Sky)，Greg Zaal 攝影，Jarod Guest 製作全天空版本。
+https://polyhaven.com/a/table_mountain_1_puresky
+原始下載 https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/table_mountain_1_puresky_2k.hdr
+以 2,048 × 1,024 像素等距柱狀全景為底，水平轉向使太陽位於西偏南。影像量得太陽仰角 12.832°。直接日光獨立計算陰影，環境照明保留散射天光與雲層，太陽周圍最亮像素壓低至線性亮度通道上限 22。
+
+海岸雲層與水面倒影.webp
+同一組 Table Mountain 1 (Pure Sky) 實拍天空的 4,096 × 2,048 原圖。水平旋轉與 2K 照明圖對齊；各通道的線性輻射值上限為 22，取 log2(1 + 32 × 輻射值) / log2(705) 並加抖色後，以無損 WebP 儲存。在天空背景與水面反射取樣時還原輻射值。
+原始下載 https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/table_mountain_1_puresky_4k.hdr
+
+木作紋理、木作紋理法線、木作紋理粗糙度
+Wood Table 001，Dimitrios Savva 攝影，Rico Cilliers 處理。
+https://polyhaven.com/a/wood_table_001
+使用 2K 掃描的漫反射、OpenGL 切線法線與粗糙度。木紋去色、調整對比後與每塊木料的木色相乘，保留原始木節及纖維紋路。
+
+棧橋風化木料
+Weathered Planks
+https://polyhaven.com/a/weathered_planks
+
+屋面木瓦
+Roof Planks
+https://polyhaven.com/a/roof_planks
+各取八段木材表面，依棧板與木瓦的個別方向、寬度與長度取樣。
+
+灰泥
+White Plaster 02，Rob Tuytel。
+https://polyhaven.com/a/white_plaster_02
+
+亞麻
+Rough Linen，colormass 攝影，Rico Cilliers 處理。
+https://polyhaven.com/a/rough_linen
+
+以上實拍素材依 CC0 1.0 釋出。木作、屋瓦、棧橋、灰泥與亞麻的桌面版使用 2,048 像素色彩與法線圖，粗糙度圖為 1,024 像素。手機或窄視窗使用 1,024 像素版本。
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+HDRLoader.js 為 Three.js 0.187.0 原始模組，依 MIT 授權，聲明收錄於 ../vendor/LICENSE。

@@ -1,0 +1,24 @@
+海岸植被與岩石素材來源
+
+Poly Haven 透過 CC0 1.0 提供以下素材。
+授權說明 https://polyhaven.com/license
+授權全文 https://creativecommons.org/publicdomain/zero/1.0/
+
+Namaqualand Boulder 02 與 Namaqualand Boulder 04
+https://polyhaven.com/a/namaqualand_boulder_02
+https://polyhaven.com/a/namaqualand_boulder_04
+以 2,048 像素的岩面貼圖搭配簡化掃描模型，保留原作的紋理座標、表面顏色、法線、環境遮蔽與粗糙度；降低飽和度並以世界座標控制潮濕岩腳。
+
+Island Tree 02
+https://polyhaven.com/a/island_tree_02
+喬木使用同一掃描模型的主幹、分枝和葉片。為即時瀏覽簡化主幹與枝條，從原模型選取實際葉片並保留其位置、轉向與紋理座標。主幹、枝條及葉片色彩使用 2,048 × 2,048 的原生貼圖，主幹與葉面另有對應法線貼圖。
+
+Palm Bark
+https://polyhaven.com/a/palm_bark
+棕櫚樹幹採用原生 2,048 × 2,048 的顏色、法線與粗糙度貼圖，沿彎曲樹幹連續鋪設。
+
+60 CC0 Vegetation textures，rubberduck
+https://opengameart.org/content/60-cc0-vegetation-textures
+作者標示原始圖像取自 BurningWell。灌木使用 plant_13、20、44、46 的實拍枝梢，整合為 2,048 × 2,048 圖集。羽狀棕櫚葉取自 plant_39.png 的實拍去背葉片。原圖為 1,024 × 1,674 像素，保留葉脈、不等長的羽片及葉緣空隙，依葉軸彎折並受風擺動。授權為 CC0 1.0。
+
+手機或窄視窗會載入最長邊 1,024 像素版本。

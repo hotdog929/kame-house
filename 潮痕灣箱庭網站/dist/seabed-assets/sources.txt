@@ -1,0 +1,17 @@
+潮痕灣別墅｜沙岸、林地與海床材質
+
+乾沙使用 Rob Tuytel 的 Sand 01。桌面採用 4096 × 4096 色彩圖，法線與粗糙度由同一組 4K 掃描降採樣至 2048 × 2048。
+https://polyhaven.com/a/sand_01
+
+潮線上的碎珊瑚與貝殼礫砂使用 Rob Tuytel 的 Coast Sand 03。
+https://polyhaven.com/a/coast_sand_03
+
+草皮、枯葉與裸土使用 Charlotte Baglioni 的 Leafy Grass。
+https://polyhaven.com/a/leafy_grass
+
+浸水岩石與石板共用 Rock Boulder Dry。
+https://polyhaven.com/a/rock_boulder_dry
+
+礫砂、林地與浸水岩石的桌面色彩、法線和粗糙度均取自 2048 × 2048 掃描。色彩圖以 sRGB 保存。表面貼圖以 R、G 通道保存 OpenGL 法線的 X、Y 分量，B 通道保存原始粗糙度。適用小螢幕的手機版本將各貼圖邊長減半。原始資產均採 CC0 1.0 授權。
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/

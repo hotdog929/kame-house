@@ -1,0 +1,16 @@
+潮痕灣別墅｜林緣植物模型與攝影材質
+
+圓葉竹芋　Calathea Orbifolia 01
+https://polyhaven.com/a/calathea_orbifolia_01
+
+羽葉蕨叢　Fern 02
+https://polyhaven.com/a/fern_02
+
+海岸草叢　Grass Medium 02
+https://polyhaven.com/a/grass_medium_02
+
+各選取兩種株型，簡化近共面的三角面，沿用原模型的立體曲面、葉脈方向和紋理座標。色彩及透明度取自原作 2048 × 2048 貼圖，合併為 WebP。法線採用 1024 × 1024，粗糙度及環境遮蔽採用 512 × 512。場景中的位置、比例、顏色變化及風動由本專案配置。
+
+原始素材由 Poly Haven 以 CC0 1.0 釋出。
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
