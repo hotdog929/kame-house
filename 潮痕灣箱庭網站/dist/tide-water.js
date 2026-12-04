@@ -2,7 +2,6 @@ import * as T from 'three';
 import {illustratedIsland} from './illustrated-island.js';
 import {swellTerms} from './surface-waves.js';
 import {createReefFish,reefFishRefraction} from './reef-fish.js';
-import {dragonBallRefraction} from './three-star-dragon-ball.js';
 import {islandSky} from './island-sky.js';
 
 // Both the mesh and the reflection/refraction shader evaluate this wave field in metres.
@@ -126,7 +125,7 @@ vec3 surfaceNormal(vec2 p,float c){
   vec2 slope=waves(p,c).yz+ripples(p);
   return normalize(vec3(-slope.x,1.,-slope.y));
 }
-`+islandSky+reefFishRefraction+dragonBallRefraction+`
+`+islandSky+reefFishRefraction+`
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
@@ -155,16 +154,12 @@ void main(){
     float separation=abs(viewZ(texture2D(depthScene,sampleUV).x)-bottomView.z);
     float matchDepth=1.-smoothstep(.045,.22,separation);
     vec3 bedColor=mix(texture2D(bedRadiance,seabedUV).rgb,texture2D(colorScene,sampleUV).rgb,onScreen*matchDepth);
-    // Resolve both submerged subjects against the nearest visible depth.
-    bool ballHit=intersectDragonBall(worldPoint,transmitted,path,bedColor);
     vec3 fishRadiance;
     if(findReefFish(worldPoint,transmitted,path,fishRadiance)){
       bedColor=fishRadiance;
       seabedUV=bedUV(worldPoint.xz+transmitted.xz*path);
-    }else if(ballHit){
-      seabedUV=bedUV(worldPoint.xz+transmitted.xz*path);
     }else{
-      bedColor*=reefFishShadow(bottom)*dragonBallShadow(bottom);
+      bedColor*=reefFishShadow(bottom);
     }
     float lighting=texture2D(focusedLight,seabedUV).r*6.;
     bedColor*=mix(1.,clamp(lighting,.48,3.4),.51*directSun*exp(-.16*path));
@@ -260,7 +255,7 @@ function seaGrid(){
   g.computeBoundingSphere();return g;
 }
 
-export function createWater(renderer,scene,coastField,light,buoyUniforms,swimmingFloor,dragonBall){
+export function createWater(renderer,scene,coastField,light,buoyUniforms,swimmingFloor){
   let captureCamera;
   const captureScale=1.375;
   const bedTarget=new T.WebGLRenderTarget(1024,1024,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter});
@@ -277,7 +272,7 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms,swimmin
   colorTarget.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const reefFish=createReefFish(T,swimmingFloor);
   const uniforms={
-    dragonBall:{value:dragonBall},...reefFish.uniforms,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
+    ...reefFish.uniforms,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
     coastField:{value:coastField},rippleMap:{value:loadSurfaceWaves()},...light.skyUniforms,...buoyUniforms,
     focusedLight:{value:null},bedDepth:{value:bedTarget.depthTexture},bedRadiance:{value:bedTarget.texture},colorScene:{value:colorTarget.texture},depthScene:{value:colorTarget.depthTexture},
     viewDirection:{value:new T.Vector3()},viewport:{value:new T.Vector2(1,1)},

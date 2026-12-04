@@ -18,7 +18,7 @@ const presets={
   mooring:{name:'棧橋泊位',eye:[16.1,2.22,19.1],look:[11.6,.48,16.55],fov:44},
   island:{name:'龜仙人小島',eye:[20,34,48],look:[0,1,0]},
   shallows:{name:'棧橋海床',eye:[7.4,3.15,18.5],look:[2.7,-1.10,16.7],fov:48},
-  rocks:{name:'花崗岩岬',eye:[-8.48,2.02,13.62],look:[-13.22,.16,9.25],fov:45},
+  rocks:{name:'花崗岩岬',eye:[-8.95,3.12,13.25],look:[-12.85,.04,9.67],fov:46},
   villa:{name:'南廊書桌',eye:[5.20,3.72,.84],look:[5.05,3.03,-2.63],fov:48}
 };
 let active='lagoon', renderer, controls, camera, updateVillaLights, updateGroundcover, updateNature, updateWatercraft, coastalLamps, renderCoast, lights;
@@ -82,11 +82,11 @@ function selectView(key){
   controls.minZoom=.7;controls.maxZoom=3.4;
   const distance=camera.position.distanceTo(controls.target);
   controls.minDistance=overview?15:distance*(key==='lagoon'?.50:.64);controls.maxDistance=overview?110:distance*(key==='lagoon'?1.52:1.17);
-  controls.minPolarAngle=overview?.23:Math.PI*(key==='shallows'?.06:key==='lagoon'?.18:.32);
+  controls.minPolarAngle=overview?.23:Math.PI*(key==='shallows'?.06:key==='rocks'?.13:key==='lagoon'?.18:.32);
   controls.maxPolarAngle=overview?Math.PI*.46:Math.PI*(key==='shallows'?.37:key==='lagoon'?.493:.51);
   if(!overview){
     const heading=Math.atan2(p.eye[0]-p.look[0],p.eye[2]-p.look[2]);
-    const sweep=key==='lagoon'?.95:key==='shallows'?1.1:.34;controls.minAzimuthAngle=heading-sweep;controls.maxAzimuthAngle=heading+sweep;
+    const sweep=key==='lagoon'?.95:key==='shallows'?1.1:key==='rocks'?.82:.34;controls.minAzimuthAngle=heading-sweep;controls.maxAzimuthAngle=heading+sweep;
   }
   controls.update();resize();render();
 }
