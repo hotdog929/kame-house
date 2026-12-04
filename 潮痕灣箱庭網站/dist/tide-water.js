@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {illustratedIsland} from './illustrated-island.js';
+import {waterImpactUniforms,waterStrikeShader} from './water-impact.js';
 import {swellTerms} from './surface-waves.js';
 import {createReefFish,reefFishRefraction} from './reef-fish.js';
 import {islandSky} from './island-sky.js';
@@ -33,10 +34,10 @@ function loadSurfaceWaves() {
 const waterVertex=`
 varying vec3 worldPoint;
 varying float coastDistance;
-`+swell+`
+`+swell+waterStrikeShader+`
 void main(){
   vec3 p=position;coastDistance=coastAt(p.xz);
-  p.y=waves(p.xz,coastDistance).x+.014;
+  p.y=waves(p.xz,coastDistance).x+.014+impactWave(p.xz).x;
   worldPoint=p;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`;
 const waterFragment=`
@@ -50,7 +51,7 @@ uniform vec3 viewDirection;
 uniform vec3 buoyPosition[2],buoyRadiance[2];
 uniform bool boxed,parallelView;
 uniform vec2 viewport;
-`+swell+`
+`+swell+waterStrikeShader+`
 vec2 screenUV(vec3 viewPoint){
   vec4 clip=cameraProjection*vec4(viewPoint,1.);
   return clip.xy/clip.w*.5+.5;
@@ -121,8 +122,8 @@ vec2 ripples(vec2 p){
   vec2 r2=texture2D(rippleMap,mat2(.82,.57,-.57,.82)*p*.62+vec2(-.019,.051)*seaTime).rg-.5;
   return (r1*.27+r2*.086)*(.4+.6*wind);
 }
-vec3 surfaceNormal(vec2 p,float c){
-  vec2 slope=waves(p,c).yz+ripples(p);
+vec3 surfaceNormal(vec2 p,float c,vec2 impactSlope){
+  vec2 slope=waves(p,c).yz+ripples(p)+impactSlope;
   return normalize(vec3(-slope.x,1.,-slope.y));
 }
 `+islandSky+reefFishRefraction+`
@@ -137,7 +138,8 @@ void main(){
   if(gl_FragCoord.z>texture2D(depthScene,uv).x+.0000002)discard;
   vec3 incoming=parallelView?viewDirection:normalize(worldPoint-cameraPosition);
   float eyeDistance=parallelView?36.:length(cameraPosition-worldPoint);
-  vec3 n=surfaceNormal(worldPoint.xz,coastDistance);
+  vec4 strike=impactWave(worldPoint.xz);
+  vec3 n=surfaceNormal(worldPoint.xz,coastDistance,strike.yz);
   n=normalize(mix(n,vec3(0,1,0),smoothstep(32.,155.,eyeDistance)*.94));
   float facing=max(.001,dot(-incoming,n));
   vec3 transmitted=refract(incoming,n,1./1.333), reflected=reflect(incoming,n);
@@ -202,6 +204,8 @@ void main(){
   float bubbles=texture2D(rippleMap,worldPoint.xz*.78+vec2(.007,.024)*seaTime).b;
   float brokenFilm=smoothstep(.27,.73,foamPattern+.22*(bubbles-.5));
   result=mix(result,mix(vec3(.051,.077,.11),vec3(.91,.95,.88),daylight),edge*brokenFilm*(.56+.43*bubbles));
+  float strikeFoam=clamp(strike.w*(.48+.52*foamPattern),0.,.94);
+  result=mix(result,mix(vec3(.11,.23,.30),vec3(.88,1.,.98),daylight),strikeFoam);
   gl_FragColor=vec4(result,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -272,7 +276,7 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms,swimmin
   colorTarget.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const reefFish=createReefFish(T,swimmingFloor);
   const uniforms={
-    ...reefFish.uniforms,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
+    ...waterImpactUniforms(scene),...reefFish.uniforms,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
     coastField:{value:coastField},rippleMap:{value:loadSurfaceWaves()},...light.skyUniforms,...buoyUniforms,
     focusedLight:{value:null},bedDepth:{value:bedTarget.depthTexture},bedRadiance:{value:bedTarget.texture},colorScene:{value:colorTarget.texture},depthScene:{value:colorTarget.depthTexture},
     viewDirection:{value:new T.Vector3()},viewport:{value:new T.Vector2(1,1)},

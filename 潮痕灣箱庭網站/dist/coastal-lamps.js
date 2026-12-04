@@ -87,7 +87,7 @@ export function buildCoastalLamps(T,scene,groundHeight) {
   landLights.push(lamp(land,'餐桌提燈',lampX,hangY-.18,poleZ,0xffce92,17,6));
 
   function buoy(x,z,color,paint,name){
-    const body=new T.Group();body.name=name;scene.add(body);
+    const body=new T.Group();body.name=name;body.userData.blocksEnergyShots=true;scene.add(body);
     const hull=new T.LatheGeometry([new T.Vector2(.09,-.29),new T.Vector2(.32,-.21),
       new T.Vector2(.37,-.04),new T.Vector2(.35,.11),new T.Vector2(.26,.21),
       new T.Vector2(.15,.30),new T.Vector2(.12,.305)],36);

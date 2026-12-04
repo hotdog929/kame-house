@@ -16,7 +16,7 @@ export function buildFamilyWatercraft(T,scene,groundHeight) {
   // then share a single moving coordinate system and matching shadow caster.
   function assembly(name) {
     const group=new T.Group();
-    group.name=name;
+    group.name=name;group.userData.blocksEnergyShots=true;
     const streams=new Map();
     function add(geometry,finish,color,position=v(0,0,0),rotation=new T.Quaternion()){
       geometry.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(rotation));

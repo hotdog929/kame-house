@@ -143,7 +143,7 @@ async function start(){
   const drawCoast=buildCoast(scene,gl,lights,coastalLamps.waterUniforms);
   await lights.ready;
   renderCoast=drawCoast;
-  practice=createIslandPractice(scene,world,damagedGroundHeight,enabled=>{
+  practice=createIslandPractice(scene,world,damagedGroundHeight,()=>({seaTime:elapsed,wind:windStrength}),enabled=>{
     controls.enabled=!enabled;
     document.body.classList.toggle('practicing',enabled);
     get('practice-hud').hidden=!enabled;

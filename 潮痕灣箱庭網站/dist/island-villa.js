@@ -26,7 +26,16 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     stone: new THREE.CylinderGeometry(1, 1.07, 1, 7),
     ropeLoop: new THREE.TorusGeometry(0.13, 0.018, 5, 12)
   };
-  const batches = new Map();
+  let partOwner=villa;
+  const memberBatches=new Map();
+  const furnitureAttachments=[];
+  function furniture(name,x,y,z,yaw,mass,boxes){
+    const item=new THREE.Group();
+    item.name=name;item.position.set(x,y,z);item.rotation.y=yaw;
+    item.userData.rigidFurniture={mass,boxes};
+    villa.add(item);
+    return item;
+  }
   const transform = new THREE.Object3D();
   const up = v(0, 1, 0);
   const tint = new THREE.Color();
@@ -36,6 +45,8 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     return seed / 4294967296;
   }
   function instance(shape, material, color) {
+    if(!memberBatches.has(partOwner))memberBatches.set(partOwner,new Map());
+    const batches=memberBatches.get(partOwner);
     if (!batches.has(shape)) batches.set(shape, new Map());
     const materialBatches = batches.get(shape);
     if (!materialBatches.has(material)) materialBatches.set(material, []);
@@ -82,6 +93,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     result.receiveShadow = true;
     result.name = name;
     villa.add(result);
+    if(partOwner.userData.rigidFurniture)furnitureAttachments.push([partOwner,result]);
     return result;
   }
   function illustration(width, height, paint) {
@@ -118,6 +130,10 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   const hardware = new THREE.MeshStandardMaterial({metalness:.54,roughness:.55});
 
   // Timber foundation, deck boards and the uncovered edge of the south veranda.
+  const floorSupports=new THREE.Group();
+  floorSupports.name='別墅地板與承重基礎';
+  villa.add(floorSupports);
+  partOwner=floorSupports;
   for (const x of [2.15, 6, 9.85]) {
     for (const z of [-6.85, -1.2, 1.75]) {
       const bottom = groundHeight(x, z) - 0.28;
@@ -129,6 +145,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   for (let i = 0; i < 44; i++) {
     wood(floorWood[i % floorWood.length], 6, 2.065, -6.9 + i * 0.203, 8.04, 0.07, 0.195);
   }
+  partOwner=villa;
   const plaster = 0xf3e9d6;
   function plasterWall(color,x,y,z,w,h,d) {box(color,x,y,z,w,h,d,0,0,0,plasterFinish);}
   plasterWall(plaster, 6, 3.34, -6.93, 7.85, 2.47, 0.15);
@@ -405,10 +422,16 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
 
   // Desk, woven chair and shaded brass lamp.
   const deskY = 2.84;
+  const desk=furniture('附桌燈的南廊書桌',4.94,deskY,-2.53,0,29,[
+    {center:[0,-.045,0],size:[1.87,.09,.93]}
+  ]);
+  partOwner=desk;
   wood(0x966442, 4.94, deskY - 0.045, -2.53, 1.87, 0.09, 0.93);
   wood(frame, 4.94, deskY - 0.15, -2.83, 1.68, 0.16, 0.24);
-  for (const x of [4.13, 5.75]) for (const z of [-2.87, -2.19])
-    wood(frame, x, 2.42, z, 0.085, 0.67, 0.085);
+  for (const x of [4.13, 5.75]) for (const z of [-2.87, -2.19]){
+    wood(frame, x, 2.42, z, .085, .67, .085);
+    desk.userData.rigidFurniture.boxes.push({center:[x-4.94,2.425-deskY,z+2.53],size:[.085,.65,.085]});
+  }
   // Soft, short-range contact darkening under the furniture complements
   // fine direct shadows; the falloff goes to zero before the texture edges.
   const softContact=illustration(128,128,(ctx,w,h)=>{
@@ -421,6 +444,8 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   for(const [x,z,w,d] of [[4.95,-2.58,2.58,1.82],[5.85,-1.58,1.13,1.14],
     [8.25,-4.55,2.71,3.96],[4.69,-6.35,2.98,1.54],[8.13,.51,1.09,1.01]]){
     const contact=new THREE.Mesh(new THREE.PlaneGeometry(w,d),contactMat);
+    // A baked shadow belongs on the intact veranda only.
+    contact.userData.intactFloorShadow=true;
     contact.rotation.x=-Math.PI/2;contact.position.set(x,2.105,z);villa.add(contact);
   }
   const brass = 0x9c7848;
@@ -433,7 +458,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   round(0xffe5ae, 4.55, 3.19, -2.73, 0.205, 0.009, luminous);
   const lamp = new THREE.PointLight(0xffcb82, 3.2, 4.5, 2);
   lamp.position.set(4.55, 3.16, -2.73);
-  villa.add(lamp);
+  villa.add(lamp);furnitureAttachments.push([desk,lamp]);
   const bookTexture = illustration(768, 400, (ctx, width, height) => {
     ctx.fillStyle = '#f0e1bd'; ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#5c5347'; ctx.font = '600 25px serif';
@@ -470,7 +495,14 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   strut(v(5.55, 2.852, -2.33), v(5.69, 2.852, -2.56), 0.012, 0xb87b35);
   strut(v(5.69, 2.852, -2.56), v(5.708, 2.852, -2.59), 0.008, 0x4b4339);
 
+  partOwner=villa;
   function chair(cx, cz, angle) {
+    const boxes=[{center:[0,0,0],size:[.53,.10,.48]},
+      {center:[0,.27,.287],size:[.50,.33,.055]}];
+    for(const side of [-.25,.25])for(const foot of [-.23,.21]){
+      boxes.push({center:[side,-.225,foot],size:[.063,.45,.063]});
+    }
+    partOwner=furniture('別墅藤編扶手椅',cx,2.55,cz,angle,7.2,boxes);
     const local = (x, y, z) => v(cx + Math.cos(angle) * x + Math.sin(angle) * z,
       y, cz - Math.sin(angle) * x + Math.cos(angle) * z);
     const slat = (a, b, r, color) => strut(local(...a), local(...b), r, color);
@@ -490,6 +522,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
       const x=-.223+i*.0247;
       slat([x,2.642,.273],[x,2.961,.31],.0058,i%2?0x97724d:0xc19971);
     }
+    partOwner=villa;
   }
   chair(5.88, -1.58, -2.07);
   chair(8.13, 0.52, -2.85);
@@ -600,6 +633,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   bulb.position.set(8.65,3.84,-4.5);
 
   // Stairs meet the stone path at its local terrain height.
+  partOwner=floorSupports;
   const stairCount = 5;
   const stairRun = 0.34;
   const bottomY = Math.min(1.9, groundHeight(3.7, 2 + stairCount * stairRun));
@@ -609,6 +643,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     const height = Math.max(0.11, level - groundHeight(3.7, z) + 0.13);
     wood(floorWood[i], 3.7, level - height / 2, z, 1.52, height, stairRun + 0.012);
   }
+  partOwner=villa;
   const path = new THREE.CatmullRomCurve3([
     v(3.7, 0, 3.82), v(4.85, 0, 4.75), v(7.23, 0, 6.30), v(8.38, 0, 8.13), v(10, 0, 10.95)
   ]);
@@ -621,6 +656,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     piece(shapes.stone, paving, stoneColors[i % stoneColors.length],
       p.x, groundHeight(p.x, p.z) + 0.035, p.z, 0.60 + random() * 0.12, 0.10, 0.26 + random() * 0.07, yaw);
   }
+  partOwner=floorSupports;
   // Short ramp fixes the small drop from the raised pier to sand.
   const beach = path.getPointAt(1);
   const approachHeight = groundHeight(beach.x, beach.z) + 0.09;
@@ -641,6 +677,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
       round(0x595749, side, -0.15, z, 0.127, 0.47,dockFinish);
     }
   }
+  partOwner=villa;
   // Mooring bollards with end grain and binding. One damp line lies on the deck.
   for (const [x, z, height] of [[10.67, 18.72, 0.78], [9.33, 15.54, 0.5], [10.67, 12.52, 0.52]]) {
     round(0x705039, x, 0.78 + height / 2, z, 0.125, height,dockFinish);
@@ -676,18 +713,24 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
         tick === 2 ? 0.068 : 0.04, 0.009, 0.004);
     }
   }
-  for (const [geometry, materialBatches] of batches) {
+  // Individual meshes and lights were authored in villa coordinates.
+  // Reparent after all placements so each rigid body keeps its original pose.
+  for(const [group,attachment] of furnitureAttachments)group.attach(attachment);
+  for (const [group,batches] of memberBatches) for (const [geometry, materialBatches] of batches) {
+    group.updateMatrix();
+    const groupInverse=group.matrix.clone().invert();
     for (const [material, instances] of materialBatches) {
       const combined = new THREE.InstancedMesh(geometry, material, instances.length);
       instances.forEach(([matrix, color], index) => {
-        combined.setMatrixAt(index, matrix);
+        combined.setMatrixAt(index, matrix.premultiply(groupInverse));
         combined.setColorAt(index, tint.set(color));
       });
       combined.castShadow = material !== glass && material !== luminous;
       combined.receiveShadow = material !== glass;
       combined.computeBoundingSphere();
-      breakableInstances(combined, material===glass || material===windowGlass ? 'glass' : material===paving ? 'stone' : material===plasterFinish ? 'plaster' : 'wood');
-      villa.add(combined);
+      if(group===floorSupports)combined.userData.furnitureFloor=true;
+      if(!group.userData.rigidFurniture)breakableInstances(combined, material===glass || material===windowGlass ? 'glass' : material===paving ? 'stone' : material===plasterFinish ? 'plaster' : 'wood');
+      group.add(combined);
     }
   }
   for (const part of villa.children) {

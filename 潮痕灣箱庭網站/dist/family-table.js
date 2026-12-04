@@ -6,6 +6,7 @@ export function buildFamilyTable(T, scene, groundHeight) {
   table.position.set(centreX, surfaceY, centreZ);
   table.name = '兩份成人餐與三份兒童餐的海邊餐桌';
   scene.add(table);
+  table.userData.rigidFurniture={mass:32,boxes:[{center:[0,-.035,0],size:[2.38,.07,1.10]}]};
   const ground = (x,z) => groundHeight(centreX+x, centreZ+z)-surfaceY;
   const vector = (x,y,z) => new T.Vector3(x,y,z);
 
@@ -25,10 +26,14 @@ export function buildFamilyTable(T, scene, groundHeight) {
   const metal = new T.MeshStandardMaterial({roughness:.31,metalness:.80,vertexColors:true});
   wood.name='柚木桌椅';fabric.name='織紋桌旗和餐巾';glaze.name='彩釉餐具';food.name='餐桌上的食物';metal.name='不鏽鋼餐具';
 
-  // Bake static place settings into one draw per finish.
-  const batches=new Map(), color=new T.Color(), normalMatrix=new T.Matrix3(), transform=new T.Object3D();
+  // Keep a separate material batch for each rigid piece of furniture.
+  let owner=table;
+  const furnitureBatches=new Map();
+  const color=new T.Color(), normalMatrix=new T.Matrix3(), transform=new T.Object3D();
   const point=new T.Vector3(), normal=new T.Vector3();
   function add(geometry,material,tint,x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0) {
+    if(!furnitureBatches.has(owner))furnitureBatches.set(owner,new Map());
+    const batches=furnitureBatches.get(owner);
     if(!batches.has(material)) batches.set(material,{positions:[],normals:[],uvs:[],colors:[],indices:[]});
     const batch=batches.get(material), attrs=geometry.attributes;
     const offset=batch.positions.length/3;
@@ -67,7 +72,9 @@ export function buildFamilyTable(T, scene, groundHeight) {
   for(const x of [-.99,.99]){
     add(cube,wood,0x9b7855,x,-.12,0,.075,.13,.85);
     for(const z of [-.42,.42]){
-      const foot=ground(x,z)-.035;
+      const contact=ground(x,z);
+      const foot=contact-.035;
+      table.userData.rigidFurniture.boxes.push({center:[x,(contact-.064)/2,z],size:[.084,-.064-contact,.084]});
       add(cube,wood,0x9b7652,x,(foot-.064)/2,z,.084,-.064-foot,.084);
     }
   }
@@ -97,16 +104,28 @@ export function buildFamilyTable(T, scene, groundHeight) {
   function chair(x,side,small,tint,pulledOut){
     const z=side*((small?.82:.87)+pulledOut),size=small?.41:.50;
     const seat=-.33+(small?.035:0),back=z+side*size*.43;
+    owner=new T.Group();
+    owner.name=small?'海邊兒童餐椅':'海邊成人餐椅';
+    owner.position.set(centreX+x,surfaceY+seat,centreZ+z);
+    scene.add(owner);
+    const backHeight=small?.35:.47;
+    const boxes=[{center:[0,0,0],size:[size,.046,size]},
+      {center:[0,backHeight/2,back-z+side*.035],size:[size,backHeight,.05]}];
+    owner.userData.rigidFurniture={mass:small?3.2:5,boxes};
     for(let n=0;n<4;n++)add(cube,wood,0xa67e53,x,seat,z+(n-1.5)*size*.238,size,.046,size*.22);
     for(const sx of [-1,1]){
       const postX=x+sx*size*.39;
       for(const sz of [-1,1]){
         const legZ=z+sz*size*.35,footX=postX+sx*.024,footZ=legZ+sz*.032;
+        const footHeight=ground(footX,footZ)-seat;
+        const thickness=small?.036:.046;
+        boxes.push({center:[footX-x,footHeight/2,footZ-z],size:[thickness,-footHeight,thickness]});
         rod(wood,0x9a7654,vector(footX,ground(footX,footZ)-.02,footZ),vector(postX,seat,legZ),small?.018:.023);
       }
       rod(wood,0x97724f,vector(postX,seat,back),vector(postX,seat+(small?.35:.47),back+side*.073),.019);
     }
     for(let bar=0;bar<(small?2:3);bar++)add(cube,wood,small?tint:0xa17a50,x,seat+.19+bar*.09,back+side*(.038+.014*bar),size,.071,.033,side*.11);
+    owner=table;
   }
   function citrus(x,y,z,radius,rind,pulp){
     add(disk,food,rind,x,y,z,radius,.009,radius);
@@ -186,15 +205,17 @@ export function buildFamilyTable(T, scene, groundHeight) {
   add(ring,glaze,0x82a49c,.955,.137,-.015,.058,.071,.070);
   add(bead,glaze,0x89aaa2,.827,.227,-.015,.028,.015,.034,0,0,-.24);
 
-  for(const [material,batch] of batches){
+  for(const [group,batches] of furnitureBatches)for(const [material,batch] of batches){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(batch.positions,3));
     g.setAttribute('normal',new T.Float32BufferAttribute(batch.normals,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(batch.uvs,2));
     g.setAttribute('color',new T.Float32BufferAttribute(batch.colors,3));
-    g.setIndex(batch.indices);g.computeBoundingSphere();
+    g.setIndex(batch.indices);
+    if(group!==table)g.translate(table.position.x-group.position.x,table.position.y-group.position.y,table.position.z-group.position.z);
+    g.computeBoundingSphere();
     const mesh=new T.Mesh(g,material);mesh.name=material.name;
-    mesh.castShadow=mesh.receiveShadow=true;table.add(mesh);
+    mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   }
   return table;
 }
