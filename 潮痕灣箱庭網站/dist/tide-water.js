@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {illustratedIsland} from './illustrated-island.js';
 import {swellTerms} from './surface-waves.js';
+import {createReefFish,reefFishRefraction} from './reef-fish.js';
 import {islandSky} from './island-sky.js';
 
 // Both the mesh and the reflection/refraction shader evaluate this wave field in metres.
@@ -124,7 +125,7 @@ vec3 surfaceNormal(vec2 p,float c){
   vec2 slope=waves(p,c).yz+ripples(p);
   return normalize(vec3(-slope.x,1.,-slope.y));
 }
-`+islandSky+`
+`+islandSky+reefFishRefraction+`
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
@@ -153,6 +154,13 @@ void main(){
     float separation=abs(viewZ(texture2D(depthScene,sampleUV).x)-bottomView.z);
     float matchDepth=1.-smoothstep(.045,.22,separation);
     vec3 bedColor=mix(texture2D(bedRadiance,seabedUV).rgb,texture2D(colorScene,sampleUV).rgb,onScreen*matchDepth);
+    vec3 fishRadiance;
+    if(findReefFish(worldPoint,transmitted,path,fishRadiance)){
+      bedColor=fishRadiance;
+      seabedUV=bedUV(worldPoint.xz+transmitted.xz*path);
+    }else{
+      bedColor*=reefFishShadow(bottom);
+    }
     float lighting=texture2D(focusedLight,seabedUV).r*6.;
     bedColor*=mix(1.,clamp(lighting,.48,3.4),.51*directSun*exp(-.16*path));
     vec3 transmission=exp(-vec3(.67,.168,.099)*path);
@@ -262,8 +270,9 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
     minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true
   });
   colorTarget.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
+  const reefFish=createReefFish(T);
   const uniforms={
-    seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
+    ...reefFish.uniforms,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
     coastField:{value:coastField},rippleMap:{value:loadSurfaceWaves()},...light.skyUniforms,...buoyUniforms,
     focusedLight:{value:null},bedDepth:{value:bedTarget.depthTexture},bedRadiance:{value:bedTarget.texture},colorScene:{value:colorTarget.texture},depthScene:{value:colorTarget.depthTexture},
     viewDirection:{value:new T.Vector3()},viewport:{value:new T.Vector2(1,1)},
@@ -297,6 +306,7 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
     copy.material.uniforms.cameraWorld.value.copy(camera.matrixWorld);
     camera.getWorldDirection(uniforms.viewDirection.value);
     uniforms.parallelView.value=camera.isOrthographicCamera===true;uniforms.boxed.value=boxed;
+    reefFish.swim(time);
     uniforms.seaTime.value=time;uniforms.wind.value=strength;
     const sinceBedCapture=performance.now()-bedCapturedAt;
     const refreshBed=sinceBedCapture>(uniforms.twilight.value>.05?130:360);
