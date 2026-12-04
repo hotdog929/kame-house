@@ -1,3 +1,4 @@
+import {breakableInstances, breakableSurface} from './breakable-structure.js';
 import {paintedSurface} from './painted-surface.js';
 
 // All dimensions are metres. The open south doorway frames the writing desk.
@@ -48,7 +49,19 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     instance(shape, material, color);
   }
   function box(color, x, y, z, w, h, depth, yaw = 0, pitch = 0, roll = 0, material = solid) {
-    piece(shapes.box, material, color, x, y, z, w, h, depth, yaw, pitch, roll);
+    // Large slabs, roofing and beams break into metre-scale pieces. The
+    // subdivision follows each member's local axes, including pitched roofs.
+    const nx=Math.max(1,Math.ceil(w/1.15)), ny=Math.max(1,Math.ceil(h/1.15)), nz=Math.max(1,Math.ceil(depth/1.15));
+    if (nx*ny*nz === 1) {
+      piece(shapes.box, material, color, x,y,z,w,h,depth,yaw,pitch,roll);
+      return;
+    }
+    const rotation = new THREE.Euler(pitch,yaw,roll,'YXZ');
+    const offset = new THREE.Vector3();
+    for (let ix=0;ix<nx;ix++) for (let iy=0;iy<ny;iy++) for (let iz=0;iz<nz;iz++) {
+      offset.set(((ix+.5)/nx-.5)*w,((iy+.5)/ny-.5)*h,((iz+.5)/nz-.5)*depth).applyEuler(rotation);
+      piece(shapes.box,material,color,x+offset.x,y+offset.y,z+offset.z,w/nx,h/ny,depth/nz,yaw,pitch,roll);
+    }
   }
   function wood(color, x, y, z, w, h, depth, yaw = 0, finish = timber) {
     box(color, x, y, z, w, h, depth, yaw, 0, 0, finish);
@@ -203,7 +216,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
   // Adjacent paint tones mark the laps. Coplanar edges stay continuous as
   // each board narrows to less than a pixel in the island view.
   const boardCorners = [], boardTints = [], boardUv = [], boardIndices = [];
-  function sidingFace(points, color) {
+  function boardSection(points, color) {
     const first = boardCorners.length/3;
     const pigment = new THREE.Color(color);
     for (const point of points) {
@@ -212,6 +225,14 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
       boardUv.push((point[0]+point[2])*.41, point[1]*.38);
     }
     boardIndices.push(first,first+1,first+2,first,first+2,first+3);
+  }
+  function sidingFace(points, color) {
+    const [a,b,c,d]=points.map(point=>new THREE.Vector3(...point));
+    const pieces=Math.max(1,Math.ceil(Math.max(a.distanceTo(b),c.distanceTo(d))/.53));
+    const at=(start,end,t)=>start.clone().lerp(end,t).toArray();
+    for (let i=0;i<pieces;i++) boardSection([
+      at(a,b,i/pieces),at(a,b,(i+1)/pieces),at(d,c,(i+1)/pieces),at(d,c,i/pieces)
+    ],color);
   }
   function frontBoards(left, right, low, high, depth, gable = false) {
     for (let y = low, row=0; y < high-.0001; y+=boardHeight,row++) {
@@ -317,7 +338,7 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
     word('KAME',56,20,80,122,112);
     word('HOUSE',31,183,75,122,101);
   });
-  const sign=mesh(new THREE.PlaneGeometry(3.91,2.25),
+  const sign=mesh(new THREE.PlaneGeometry(3.91,2.25,12,7),
     new THREE.MeshLambertMaterial({map:signTexture,transparent:true,depthWrite:false,
       polygonOffset:true,polygonOffsetFactor:-1}), '牆上手繪的 KAME HOUSE 字樣');
   sign.position.set(4.79,5.71,frontZ+.05);
@@ -665,7 +686,13 @@ export function buildIslandVilla(THREE, scene, groundHeight) {
       combined.castShadow = material !== glass && material !== luminous;
       combined.receiveShadow = material !== glass;
       combined.computeBoundingSphere();
+      breakableInstances(combined, material===glass || material===windowGlass ? 'glass' : material===paving ? 'stone' : material===plasterFinish ? 'plaster' : 'wood');
       villa.add(combined);
+    }
+  }
+  for (const part of villa.children) {
+    if (part.isMesh && !part.isInstancedMesh && part.name) {
+      breakableSurface(part, part===sign || part.geometry===weatherboards ? 'wood' : 'plaster');
     }
   }
   return function updateVillaLights(daylight){

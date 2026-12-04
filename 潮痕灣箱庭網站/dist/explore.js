@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {buildIslandLight} from './island-light.js';
 import {paintingDaylight} from './painted-surface.js';
+import {createIslandPractice} from './island-practice.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {groundHeight,buildCoast} from './island-coast.js';
+import {groundHeight,damagedGroundHeight,buildCoast} from './island-coast.js';
 import {buildIslandNature} from './island-nature.js';
 import {buildGroundcover} from './coastal-groundcover.js';
 import {buildFamilyTable} from './family-table.js';
@@ -22,6 +23,7 @@ const presets={
   villa:{name:'南廊書桌',eye:[5.20,3.72,.84],look:[5.05,3.03,-2.63],fov:48}
 };
 let active='lagoon', renderer, controls, camera, updateVillaLights, updateGroundcover, updateNature, updateWatercraft, coastalLamps, renderCoast, lights;
+let practice;
 let windStrength=1;
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Elapsed playing time comes from a monotonic clock, including skipped animation frames.
@@ -57,6 +59,7 @@ function resize(){
   // Frame the entire 54 × 48 m plinth at every aspect ratio.
   const span=Math.max(46,73/ratio), shift=span*(width<750?.016:-.008);
   iso.left=-span*ratio/2;iso.right=-iso.left;iso.top=span/2+shift;iso.bottom=-span/2+shift;iso.updateProjectionMatrix();
+  practice?.resize(ratio);
   eye.aspect=ratio;
   if(presets[active].fov)eye.fov=presets[active].fov+(active==='lagoon'&&ratio<.85?11:0);
   if((active==='dining'||active==='mooring') && ratio<1.08){
@@ -109,8 +112,9 @@ function render(){
   updateNature(elapsed,windStrength,daylight);
   updateGroundcover(elapsed,windStrength);
   const background=scene.background;
-  if(active==='island')scene.background=null;
-  renderCoast(camera,elapsed,windStrength,active==='island');
+  const boxed=active==='island'&&!practice?.active;
+  if(boxed)scene.background=null;
+  renderCoast(practice?.active?practice.camera:camera,elapsed,windStrength,boxed);
   scene.background=background;
 }
 function motionLabel(){
@@ -119,8 +123,9 @@ function motionLabel(){
 }
 function frame(now){
   if(!document.hidden && !dialog.open && now-lastPaint>=1000/45){
-    lastPaint=now;
-    controls.update();render();
+    if(practice?.active)practice.update(Math.min((now-lastPaint)/1000,.1));
+    else controls.update();
+    lastPaint=now;render();
   }
 }
 async function start(){
@@ -138,11 +143,22 @@ async function start(){
   const drawCoast=buildCoast(scene,gl,lights,coastalLamps.waterUniforms);
   await lights.ready;
   renderCoast=drawCoast;
+  practice=createIslandPractice(scene,world,damagedGroundHeight,enabled=>{
+    controls.enabled=!enabled;
+    document.body.classList.toggle('practicing',enabled);
+    get('practice-hud').hidden=!enabled;
+    resize();
+    if(enabled)world.focus({preventScroll:true});
+    else get('practice-start').focus({preventScroll:true});
+  });
+  get('practice-start').disabled=false;
+  get('practice-start').onclick=()=>practice.enter();
   get('motion').disabled=false;
   startedAt=performance.now();
   selectView(active);new ResizeObserver(resize).observe(world);motionLabel();status.textContent='';gl.setAnimationLoop(frame);
 }
 function stillMode(error){
+  practice?.exit();get('practice-start').disabled=true;
   console.error(error);renderer?.setAnimationLoop(null);renderer?.domElement.remove();renderer=null;
   clock.hidden=true;period.textContent='傍晚';
   world.style.backgroundSize='cover';world.style.backgroundPosition='center';
@@ -159,7 +175,7 @@ get('motion').onclick=()=>{
   startedAt=now;paused=!paused;motionLabel();render();
 };
 world.addEventListener('keydown',e=>{
-  if(!controls)return;
+  if(!controls||practice?.active)return;
   if(['+','=','-'].includes(e.key)){zoom(e.key==='-'?1/1.2:1.2);e.preventDefault();return;}
   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {buildSeabed,detailTerrain} from './seabed.js';
 import {buildThreeStarDragonBall} from './three-star-dragon-ball.js';
 import {createWater} from './tide-water.js';
+import {enableTerrainDamage} from './terrain-damage.js';
 
 // The shoreline is a closed survey line in metres, following the setting plan.
 const survey = [[-21,-1],[-19,-8],[-10,-14],[0,-15],[8,-13.7],[15,-12],[19,-7],[21,1],[18,7],[16,11],[11,12],[6,9],[1,8],[-5,8.8],[-9,7],[-13,6.4],[-16,8.8],[-18.2,12.6],[-19.7,10],[-18,5]];
@@ -35,6 +36,10 @@ export function groundHeight(x,z){
   const dune=smooth(.4,6.5,d)*(.22*Math.sin(x*.31+z*.26)+.16*Math.cos(z*.55));
   return .68*smooth(0,2.4,d)+.7*smooth(1.7,6,d)+dune+.35*smooth(2,8,d)*smooth(0,12,-z);
 }
+let excavatedFloorHeight;
+export function damagedGroundHeight(x,z){
+  return excavatedFloorHeight?.(x,z) ?? groundHeight(x,z);
+}
 function roundedShape(w,h,r){
   const x=-w/2,y=-h/2, s=new T.Shape();
   s.moveTo(x+r,y);s.lineTo(-x-r,y);s.quadraticCurveTo(-x,y,-x,y+r);
@@ -62,7 +67,10 @@ function makeTerrain(){
   terrainGeometry.setAttribute('shoreProfile',new T.Float32BufferAttribute(shoreProfile,2));terrainGeometry.computeVertexNormals();
   const mat=new T.MeshStandardMaterial({roughness:.94});
   detailTerrain(T,mat);
-  const terrain=new T.Mesh(terrainGeometry,mat);terrain.receiveShadow=true;return terrain;
+  const terrain=new T.Mesh(terrainGeometry,mat);
+  terrain.name='可挖掘的沙岸與島嶼地表';terrain.receiveShadow=true;
+  excavatedFloorHeight=enableTerrainDamage(T,terrain);
+  return terrain;
 }
 export function buildCoast(scene,renderer,light,buoyUniforms){
   const terrain=makeTerrain();scene.add(terrain);

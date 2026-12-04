@@ -1,3 +1,4 @@
+import {breakableGranite} from './breakable-structure.js';
 import {brushTexture,paintedSurface,paintingDaylight,threePaintValues} from './painted-surface.js';
 
 // All distances are in metres. Z increases towards the open bay.
@@ -101,7 +102,9 @@ export function buildIslandNature(THREE, scene, groundHeight) {
   const bark = batch();
   const palmBark = batch();
   const leaves = batch();
-  const stone = batch();
+  const fallbackRocks = new THREE.Group();
+  const cutGranite = new THREE.MeshLambertMaterial({color:0x967e88,vertexColors:true,flatShading:true});
+  forest.add(fallbackRocks);
   const barkColour=colour('#9b725e');
 
   function branch(bottom, top, bottomRadius, topRadius, tint, sides = 9) {
@@ -429,6 +432,7 @@ export function buildIslandNature(THREE, scene, groundHeight) {
   // Broad, rounded slabs eroded by deep parallel channels. Keep the rock foot
   // below the sand; a distinct wet band follows sea level in world space.
   function rock(x,z,bottom,width,height,depth,rotation) {
+    const stone=batch();
     const vertCount=20,horizCount=64, rows=[];
     const phase=between(0,fullCircle);
     const dry=colour(choose(['#b2a18c','#baab95','#b7a691','#a99d8c']));
@@ -459,6 +463,7 @@ export function buildIslandNature(THREE, scene, groundHeight) {
       const next=(u+1)%horizCount;
       stone.quad(rows[v][u],rows[v+1][u],rows[v+1][next],rows[v][next]);
     }
+    breakableGranite(stone.surface(fallbackRocks,'風化花崗岩岬'),cutGranite);
   }
   rock(-17.1,5.8,groundHeight(-17.1,5.8)-.62,4.35,3.65,3.75,-.61);
   rock(-15.4,8.0,groundHeight(-15.4,8)-.57,3.6,2.95,3.15,.31);
@@ -565,21 +570,32 @@ export function buildIslandNature(THREE, scene, groundHeight) {
       ];
       const group=new THREE.Group(); group.name='海岸花崗岩掃描模型';
       for(const [i,places] of groups.entries()){
-        const asset=models[i], rocks=new THREE.InstancedMesh(asset.geometry,asset.material,places.length);
-        const transform=new THREE.Object3D();
-        places.forEach(([x,z,width,height,depth,yaw],index)=>{
-          transform.position.set(x,groundHeight(x,z)-height*.21,z);
-          transform.scale.set(width,height,depth);transform.rotation.y=yaw;transform.updateMatrix();
-          rocks.setMatrixAt(index,transform.matrix);
-        });
-        rocks.castShadow=rocks.receiveShadow=true;group.add(rocks);
+        const asset=models[i];
+        for (const [x,z,width,height,depth,yaw] of places) {
+          const rock=new THREE.Mesh(asset.geometry,asset.material);
+          rock.name='海岸花崗岩';
+          rock.position.set(x,groundHeight(x,z)-height*.21,z);
+          rock.scale.set(width,height,depth); rock.rotation.y=yaw;
+          rock.castShadow=rock.receiveShadow=true;
+          breakableGranite(rock,cutGranite);
+          group.add(rock);
+        }
       }
-      forest.add(group);forest.remove(placeholder);placeholder.geometry.dispose();placeholder.material.dispose();
+      // A fallback boulder may already be excavated on a slow connection.
+      if (placeholder.children.some(rock=>rock.children.length)) {
+        for (const {geometry,material} of models) {
+          geometry.dispose();
+          for (const texture of new Set([material.map,material.normalMap,material.roughnessMap,material.aoMap])) texture?.dispose();
+          material.dispose();
+        }
+        return;
+      }
+      forest.add(group); forest.remove(placeholder);
+      placeholder.children.forEach(rock=>{rock.geometry.dispose();rock.material.dispose();});
     }catch(error){console.warn('海岸岩石使用地形模型',error);}
   }
 
-  const rockUnderstudy=stone.surface(forest,'風化花崗岩岬');
-  loadRockOutcrops(rockUnderstudy);
+  loadRockOutcrops(fallbackRocks);
   return function animateIslandNature(timeSeconds, windStrength, daylight) {
     leafDaylight.value=daylight;windTime.value=timeSeconds;windPower.value=windStrength;
     for(const [crown, phase] of animatedPalms) {

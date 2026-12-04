@@ -41,3 +41,33 @@ main{height:calc(100svh - 68px);min-height:560px;display:grid;grid-template-colu
 @media(max-width:750px){
   #views .preset{flex:1 0 69px}
 }
+
+.practice-start,.practice-menu button,.practice-controls button,#practice-fire{font-weight:650;border-radius:999px;padding:.68rem 1.05rem;min-height:44px}
+.practice-start{position:absolute;z-index:3;left:clamp(18px,4vw,70px);bottom:68px;background:#ffda82;color:#27291e;border:1px solid #fff0bf;box-shadow:0 3px 14px #142d2d55}
+.practice-start:hover,#practice-fire:hover{background:#ffeab1}
+.practicing header,.practicing #views,.practicing :is(.heading,.tools,.compass,.display-tools,.gesture,.practice-start){display:none}
+.practicing main{display:block;height:100svh;min-height:0}
+.practicing #viewer{height:100%;background:#a4cbcc}
+.practicing #viewer:before,.practicing .contours{display:none}
+.practicing #world:focus{outline:0}
+#practice-hud{position:absolute;inset:0;z-index:4;color:#fffdf1;pointer-events:none;--inset:clamp(14px,3vw,42px);font-variant-numeric:tabular-nums}
+#practice-hud button{pointer-events:auto;touch-action:manipulation}
+.practice-location,.practice-menu,.practice-fire-controls,.practice-controls{position:absolute;display:flex;gap:.6rem;align-items:center}
+.practice-location{top:var(--inset);left:var(--inset);display:grid;gap:.2rem;text-shadow:0 1px 5px #122f36,0 2px 12px #122f36}
+.practice-location span{font-size:.85rem;font-weight:650;letter-spacing:.12em}
+.practice-location strong{font:700 clamp(1.35rem,3vw,2.35rem)/1.2 "Songti TC","PMingLiU",serif}
+.practice-menu{right:var(--inset);top:var(--inset)}
+.practice-controls{bottom:var(--inset);left:var(--inset)}
+.practice-menu button,.practice-controls button,.practice-controls span,.practice-instructions{background:#15383be6;color:#fcfaf0}
+.practice-menu button,.practice-controls button{border:1px solid #a9c1b8;font-size:.9rem}
+.practice-controls span{border-radius:999px;padding:.35rem .75rem;font-size:.88rem}
+.practice-fire-controls{bottom:var(--inset);right:var(--inset)}
+.practice-instructions{padding:.5rem .85rem;border-radius:10px;font-size:.9rem;line-height:1.45}
+.practice-instructions small{display:block;color:#d6e5de;font-size:.8rem}
+#practice-fire{position:relative;width:4.6rem;height:4.6rem;background:#ffe19a;color:#232c26;border:3px double #6d512c;box-shadow:0 2px 9px #10272380;font-size:1.05rem;user-select:none;touch-action:none}
+.practice-reticle{position:absolute;top:50%;left:50%;width:20px;height:20px;transform:translate(-50%,-50%);border:1.5px solid white;border-radius:50%;box-shadow:0 0 0 1px #27474bb0,inset 0 0 0 1px #27474ba0;display:grid;place-items:center}
+.practice-reticle i{width:4px;height:4px;border-radius:50%;background:white;box-shadow:0 0 2px #000}
+.charging .practice-reticle{border-color:#90faff;transition:scale .75s ease-out;scale:1.35;transform-origin:0 0}
+.charging #practice-fire{background:#aaf8ff}
+.practice-hit .practice-reticle i{background:#ffe08a;box-shadow:0 0 0 3px #263e45,0 0 0 5px #ffe08a}
+@media(max-width:620px){.practice-menu{gap:.3rem}.practice-menu button,.practice-controls button{padding:.5rem .75rem}.practice-fire-controls{flex-direction:column;align-items:flex-end}.practice-instructions{font-size:.78rem}.practice-location strong{font-size:1.35rem}}

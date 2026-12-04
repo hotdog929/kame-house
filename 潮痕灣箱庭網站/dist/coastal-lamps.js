@@ -1,3 +1,4 @@
+import {breakableInstances} from './breakable-structure.js';
 import {openWaterHeight} from './surface-waves.js';
 
 // Local fixtures illuminate the ground and objects with distance-limited point lights.
@@ -112,6 +113,24 @@ export function buildCoastalLamps(T,scene,groundHeight) {
     matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
     mesh.castShadow=material.emissive.getHex()===0;mesh.receiveShadow=true;
     mesh.computeBoundingSphere();parent.add(mesh);
+    if(parent===land){
+      const lens=material===gardenGlass||material===tableGlass;
+      breakableInstances(mesh,lens?'glass':'metal');
+      if(lens){
+        const breakGlass=mesh.userData.energyImpact,restoreGlass=mesh.userData.restoreEnergyDamage;
+        mesh.userData.energyImpact=(point,radius)=>{
+          const changed=breakGlass(point,radius);
+          if(changed)for(const {source} of landLights){
+            if(point.distanceToSquared(source.position)<(radius+.12)**2)source.visible=false;
+          }
+          return changed;
+        };
+        mesh.userData.restoreEnergyDamage=()=>{
+          restoreGlass();
+          for(const {source} of landLights)source.visible=true;
+        };
+      }
+    }
   }
   const positions=buoys.map(()=>new T.Vector3()),radiance=buoys.map(()=>new T.Color());
   function update(seconds,wind,daylight){
