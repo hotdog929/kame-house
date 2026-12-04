@@ -180,6 +180,7 @@ export function buildSeabed(THREE,scene,groundHeight,shoreDistance) {
   };
   const deposits=[[-17,14,2.6],[-11,12.6,2.3],[-5,13,1.55],[1,18.5,2.1],[5.2,14.4,1.2],
     [6.3,18.4,1.5],[13.7,16.5,2.2],[19,13.7,1.9],[21,6.4,1.4],[-22,-6,1.9],[-19,-13,1.8],[9,-16,1.4]];
+  const obstacles=[];
   const reefShapes=Array.from({length:5},()=>[]);
   const rockPalette=['#898877','#6b7163','#8b907a','#9b9782','#b6ac91','#828578','#ad9c7e','#666956'];
   function placeRock(x,z,radius){
@@ -213,13 +214,15 @@ export function buildSeabed(THREE,scene,groundHeight,shoreDistance) {
       const broad=.93+groove+ridge+.09*x*z;
       p.setXYZ(i,x*broad+.09*y*z,Math.sign(y)*Math.pow(Math.abs(y),.69)*broad,z*broad);
     }
-    geo.computeVertexNormals();
+    geo.computeVertexNormals();geo.computeBoundingBox();
     const batch=new THREE.InstancedMesh(geo,stone,instances.length);
     instances.forEach((rock,i)=>{
       dummy.position.set(rock.x,rock.y,rock.z);
       dummy.rotation.set(.07*Math.sin(rock.turn),rock.turn,.09*Math.cos(rock.turn));
       dummy.scale.set(rock.radius,rock.rise,rock.radius*rock.width);
-      dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);batch.setColorAt(i,rockColour.set(rock.tint));
+      dummy.updateMatrix();
+      obstacles.push(geo.boundingBox.clone().applyMatrix4(dummy.matrix));
+      batch.setMatrixAt(i,dummy.matrix);batch.setColorAt(i,rockColour.set(rock.tint));
     });
     batch.name='浸水石灰岩與碎礁';batch.castShadow=batch.receiveShadow=true;bottom.add(batch);
   });
@@ -253,6 +256,7 @@ export function buildSeabed(THREE,scene,groundHeight,shoreDistance) {
   function addColony(x,z,size){
     const y=groundHeight(x,z);
     if(y>-.54)return;
+    const firstVertex=reefBranches.length;
     const base=new THREE.Vector3(x,y-.015,z);
     const tint=new THREE.Color(random()>.5?'#998976':'#807b68');
     const tip=new THREE.Color(random()>.5?'#c3b99c':'#b4a4a6');
@@ -272,6 +276,9 @@ export function buildSeabed(THREE,scene,groundHeight,shoreDistance) {
         coralBranch(root,bud,size*fromTo(.022,.035),size*.016,tint,tip);
       }
     }
+    const bounds=new THREE.Box3(), point=new THREE.Vector3();
+    for(let i=firstVertex;i<reefBranches.length;i+=3) bounds.expandByPoint(point.fromArray(reefBranches,i));
+    obstacles.push(bounds);
   }
   for(const [x,z,size] of [[-10.2,13.8,1.32],[-9.25,13.2,.76],[-6.5,13.8,1.04],[2.7,17.3,1.37],[4.05,17.7,.69],[5.7,20.4,1.13],[13.2,18.7,1.26],[17.9,15.1,.84],[-19,16.1,1.18]])addColony(x,z,size);
   const coralGeometry=new THREE.BufferGeometry();
@@ -349,5 +356,15 @@ export function buildSeabed(THREE,scene,groundHeight,shoreDistance) {
       diffuseColor.rgb+=vec3(.038,.025,.005)*smoothstep(.65,.99,bladeCoord.y);`);
   };
   const meadow=new THREE.Mesh(grassGeometry,plants);meadow.name='灣內海草床';meadow.receiveShadow=true;bottom.add(meadow);
-  return time=>{currentTime.value=time;};
+  // Include the tail length so a fish can turn beside a rock without clipping it.
+  const obstaclesNearSurface=obstacles.filter(box=>box.max.y>-1.35);
+  function swimmingFloor(x,z) {
+    let height=groundHeight(x,z);
+    for(const {min,max} of obstaclesNearSurface){
+      if(x>=min.x-.40 && x<=max.x+.40 && z>=min.z-.40 && z<=max.z+.40)
+        height=Math.max(height,max.y);
+    }
+    return height;
+  }
+  return {swimmingFloor, animate(time){currentTime.value=time;}};
 }

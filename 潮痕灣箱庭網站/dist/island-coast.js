@@ -89,10 +89,10 @@ export function buildCoast(scene,renderer,light,buoyUniforms){
     values[y*width+x]=Math.round(T.MathUtils.clamp((distance+24)/32,0,1)*255);
   }
   const field=new T.DataTexture(values,width,height,T.RedFormat);field.minFilter=field.magFilter=T.LinearFilter;field.needsUpdate=true;
-  const animateBed=buildSeabed(T,scene,groundHeight,shoreDistance);
-  const draw=createWater(renderer,scene,field,light,buoyUniforms);
+  const seabed=buildSeabed(T,scene,groundHeight,shoreDistance);
+  const draw=createWater(renderer,scene,field,light,buoyUniforms,seabed.swimmingFloor);
   return function renderCoast(camera,time,strength,boxed){
-    rim.visible=boxed;animateBed(time);
+    rim.visible=boxed;seabed.animate(time);
     draw(camera,time,strength,boxed);
   };
 }

@@ -255,7 +255,7 @@ function seaGrid(){
   g.computeBoundingSphere();return g;
 }
 
-export function createWater(renderer,scene,coastField,light,buoyUniforms){
+export function createWater(renderer,scene,coastField,light,buoyUniforms,swimmingFloor){
   let captureCamera;
   const captureScale=1.375;
   const bedTarget=new T.WebGLRenderTarget(1024,1024,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter});
@@ -270,7 +270,7 @@ export function createWater(renderer,scene,coastField,light,buoyUniforms){
     minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true
   });
   colorTarget.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
-  const reefFish=createReefFish(T);
+  const reefFish=createReefFish(T,swimmingFloor);
   const uniforms={
     ...reefFish.uniforms,seaTime:{value:0},wind:{value:1},boxed:{value:false},parallelView:{value:false},
     coastField:{value:coastField},rippleMap:{value:loadSurfaceWaves()},...light.skyUniforms,...buoyUniforms,

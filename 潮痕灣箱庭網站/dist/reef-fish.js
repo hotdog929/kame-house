@@ -8,32 +8,109 @@ const reefFish = [
   ['#a443e8','#ff9738',.93],
   ['#e73c28','#a9f0ff',.96]
 ];
-const startingAngles=[0,.68,1.32,2.63,3.42,4.55,5.27];
-const centreX=2.9, centreZ=16.7;
+// The west side of the dock opens onto a continuous stretch of submerged lagoon.
+const swimmingArea={west:-12,east:8.4,north:13.1,south:22.8};
+const startingPlaces=[[3.6,16.2],[1.2,15.2],[4.7,19.1],[-3.2,16.9],
+  [-2.35,18.6],[-6.4,19.6],[6.2,16.4]];
+const between=(low,high)=>low+(high-low)*Math.random();
+const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
 
-export function createReefFish(THREE) {
+export function createReefFish(THREE,swimmingFloor) {
   const poses=reefFish.map(()=>new THREE.Vector4());
   const motion=reefFish.map(()=>new THREE.Vector4());
+  const bounds=new THREE.Vector4();
   const uniforms={
     fishPose:{value:poses}, fishMotion:{value:motion},
     fishBodyPaint:{value:reefFish.map(([body])=>new THREE.Color(body))},
     fishFinPaint:{value:reefFish.map(([,fin])=>new THREE.Color(fin))},
-    shoalCentre:{value:new THREE.Vector2(centreX,centreZ)}
+    fishBounds:{value:bounds}
   };
-  function swim(seconds) {
-    reefFish.forEach((fish,i)=>{
-      const phase=startingAngles[i];
-      const lane=.13*Math.cos(phase*2.);
-      const angle=seconds*.27+phase+.095*Math.sin(seconds*.61+i);
-      const bend=2*angle+phase*.17;
-      const x=centreX+(1.63+lane)*Math.cos(angle)+.12*Math.sin(bend);
-      const z=centreZ+(1.08+lane)*Math.sin(angle)+.09*Math.cos(bend);
-      const heading=Math.atan2((1.08+lane)*Math.cos(angle)-.18*Math.sin(bend),
-        -(1.63+lane)*Math.sin(angle)+.24*Math.cos(bend));
-      const depth=.43+.06*(i%3)+.048*Math.sin(2*angle+i);
-      poses[i].set(x,-depth,z,heading);
-      motion[i].set(fish[2],.38*Math.sin(seconds*(7.4+i*.18)+phase),
-        .11*Math.cos(2*angle+i),.08*Math.sin(angle+phase));
+  function openWater(x,z,y){
+    return x>=swimmingArea.west && x<=swimmingArea.east &&
+      z>=swimmingArea.north && z<=swimmingArea.south && y>swimmingFloor(x,z)+.24;
+  }
+  function chooseDestination(fish){
+    // Pick a different heading, depth and cruising speed for each leg. Check
+    // the whole crossing so a target on the far side of a reef cannot trap it.
+    for(let attempt=0;attempt<48;attempt++){
+      const heading=fish.heading+between(-Math.PI,Math.PI);
+      const distance=between(2.1,8.5);
+      const dx=Math.cos(heading)*distance, dz=Math.sin(heading)*distance;
+      const depth=between(-.91,-.47);
+      const samples=Math.ceil(distance/.23);
+      let clear=true;
+      for(let j=1;j<=samples;j++){
+        const progress=j/samples;
+        if(!openWater(fish.x+dx*progress,fish.z+dz*progress,Math.min(fish.y,depth))){
+          clear=false;break;
+        }
+      }
+      if(!clear)continue;
+      fish.goalX=fish.x+dx;fish.goalZ=fish.z+dz;fish.goalY=depth;
+      fish.cruise=between(.27,.84);
+      fish.patience=distance/fish.cruise*1.9+3;
+      return;
+    }
+    fish.goalX=fish.x;fish.goalZ=fish.z;fish.goalY=fish.y;
+    fish.cruise=.12;fish.patience=.45;
+  }
+
+  const swimmers=startingPlaces.map(([x,z],i)=>{
+    const fish={x,z,y:-.52,heading:between(-Math.PI,Math.PI),speed:.32,
+      phase:between(0,Math.PI*2),bend:0,pitch:0,drift:between(0,6),rhythm:.57+i*.06};
+    chooseDestination(fish);
+    return fish;
+  });
+  function advance(fish,dt){
+    fish.patience-=dt;
+    const remaining=Math.hypot(fish.goalX-fish.x,fish.goalZ-fish.z);
+    if(remaining<.45||fish.patience<=0)chooseDestination(fish);
+    const bearing=Math.atan2(fish.goalZ-fish.z,fish.goalX-fish.x);
+    let dx=Math.cos(bearing), dz=Math.sin(bearing);
+    for(const other of swimmers){
+      if(other===fish)continue;
+      const x=fish.x-other.x,z=fish.z-other.z;
+      const gap=Math.hypot(x,z,fish.y-other.y);
+      if(gap<1.12 && gap>.001){
+        const steer=2.7*(1-gap/1.12)/gap;
+        dx+=x*steer;dz+=z*steer;
+      }
+    }
+    fish.drift+=dt*fish.rhythm;
+    const desired=Math.atan2(dz,dx)+.14*Math.sin(fish.drift);
+    const error=Math.atan2(Math.sin(desired-fish.heading),Math.cos(desired-fish.heading));
+    const turn=clamp(error*2.4,-1.65,1.65);
+    fish.heading+=turn*dt;
+    const cruise=fish.cruise*(.87+.13*Math.cos(fish.drift))*(1-.76*Math.min(1,Math.abs(error)));
+    fish.speed+=(cruise-fish.speed)*dt*2;
+    const step=fish.speed*dt;
+    const x=fish.x+step*Math.cos(fish.heading), z=fish.z+step*Math.sin(fish.heading);
+    const y=fish.y+clamp(fish.goalY-fish.y,-.13,.13)*dt;
+    if(openWater(x,z,y)){
+      fish.x=x;fish.z=z;
+    }else if(Math.abs(error)<.45){
+      fish.patience=0;
+    }
+    const lastY=fish.y;
+    if(openWater(fish.x,fish.z,y))fish.y=y;
+    fish.pitch+=(Math.atan2(fish.y-lastY,Math.max(.001,step))-fish.pitch)*dt*3;
+    fish.bend+=(turn*.18-fish.bend)*dt*3;
+    fish.phase+=dt*(3.5+fish.speed*6.5);
+  }
+
+  let previousTime=0;
+  function swim(seconds){
+    // Only advance on playing time. Substeps keep turns clear of rocks on slow frames.
+    const elapsed=clamp(seconds-previousTime,0,2);
+    previousTime=seconds;
+    const steps=Math.ceil(elapsed*24);
+    for(let step=0;step<steps;step++)for(const fish of swimmers)advance(fish,elapsed/steps);
+    bounds.set(Infinity,Infinity,-Infinity,-Infinity);
+    swimmers.forEach((fish,i)=>{
+      poses[i].set(fish.x,fish.y,fish.z,fish.heading);
+      motion[i].set(reefFish[i][2],(.19+.26*fish.speed)*Math.sin(fish.phase),fish.pitch,fish.bend);
+      bounds.x=Math.min(bounds.x,fish.x-.43);bounds.y=Math.min(bounds.y,fish.z-.43);
+      bounds.z=Math.max(bounds.z,fish.x+.43);bounds.w=Math.max(bounds.w,fish.z+.43);
     });
   }
   swim(0);
@@ -45,7 +122,12 @@ export function createReefFish(THREE) {
 export const reefFishRefraction = `
 uniform vec4 fishPose[7], fishMotion[7];
 uniform vec3 fishBodyPaint[7], fishFinPaint[7];
-uniform vec2 shoalCentre;
+uniform vec4 fishBounds;
+
+// Test the actual ray segment against the current extent of all seven fish.
+bool outsideFishBounds(vec2 start,vec2 end){
+  return any(lessThan(max(start,end),fishBounds.xy)) || any(greaterThan(min(start,end),fishBounds.zw));
+}
 
 float fishBodyHit(vec3 origin,vec3 ray,vec3 radius){
   vec3 o=origin/radius, d=ray/radius;
@@ -73,8 +155,7 @@ void fishFin(vec3 o,vec3 d,vec3 a,vec3 b,vec3 c,vec3 colour,
 // direction used for the waves. The penumbra grows with the fish-to-reef gap.
 float reefFishShadow(vec3 bottom){
   if(directSun<.05||sunDirection.y<.16)return 1.;
-  vec2 atFishDepth=bottom.xz+sunDirection.xz*((-.49-bottom.y)/sunDirection.y);
-  if(any(greaterThan(abs(atFishDepth-shoalCentre),vec2(3.5,3.))))return 1.;
+  if(outsideFishBounds(bottom.xz,bottom.xz+3.*sunDirection.xz))return 1.;
   float shade=1.;
   for(int i=0;i<7;i++){
     vec4 pose=fishPose[i];
@@ -91,9 +172,7 @@ float reefFishShadow(vec3 bottom){
 }
 
 bool findReefFish(vec3 waterPoint,vec3 ray,inout float path,out vec3 radiance){
-  // All swimming paths lie within two metres of this channel.
-  vec2 atFishDepth=waterPoint.xz+ray.xz*((-.49-waterPoint.y)/ray.y);
-  if(any(greaterThan(abs(atFishDepth-shoalCentre),vec2(2.55,2.05))))return false;
+  if(outsideFishBounds(waterPoint.xz,waterPoint.xz+path*ray.xz))return false;
   bool found=false;
   for(int i=0;i<7;i++){
     vec4 pose=fishPose[i],motion=fishMotion[i];
