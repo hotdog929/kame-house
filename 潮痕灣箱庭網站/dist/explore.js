@@ -18,7 +18,7 @@ const presets={
   mooring:{name:'棧橋泊位',eye:[16.1,2.22,19.1],look:[11.6,.48,16.55],fov:44},
   island:{name:'龜仙人小島',eye:[20,34,48],look:[0,1,0]},
   shallows:{name:'棧橋海床',eye:[7.4,3.15,18.5],look:[2.7,-1.10,16.7],fov:48},
-  rocks:{name:'花崗岩岬',eye:[-5,1.1,13],look:[-16,1.3,6],fov:45},
+  rocks:{name:'花崗岩岬',eye:[-8.48,2.02,13.62],look:[-13.22,.16,9.25],fov:45},
   villa:{name:'南廊書桌',eye:[5.20,3.72,.84],look:[5.05,3.03,-2.63],fov:48}
 };
 let active='lagoon', renderer, controls, camera, updateVillaLights, updateGroundcover, updateNature, updateWatercraft, coastalLamps, renderCoast, lights;

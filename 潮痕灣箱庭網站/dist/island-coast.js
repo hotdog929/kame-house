@@ -90,7 +90,9 @@ export function buildCoast(scene,renderer,light,buoyUniforms){
   }
   const field=new T.DataTexture(values,width,height,T.RedFormat);field.minFilter=field.magFilter=T.LinearFilter;field.needsUpdate=true;
   const seabed=buildSeabed(T,scene,groundHeight,shoreDistance);
-  const draw=createWater(renderer,scene,field,light,buoyUniforms,seabed.swimmingFloor);
+  const dragonBall=new T.Vector4(-11.10,0,10.60,.215);
+  dragonBall.y=groundHeight(dragonBall.x,dragonBall.z)+dragonBall.w-.015;
+  const draw=createWater(renderer,scene,field,light,buoyUniforms,seabed.swimmingFloor,dragonBall);
   return function renderCoast(camera,time,strength,boxed){
     rim.visible=boxed;seabed.animate(time);
     draw(camera,time,strength,boxed);
